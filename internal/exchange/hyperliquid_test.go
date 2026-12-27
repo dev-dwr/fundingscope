@@ -25,7 +25,6 @@ func TestParseHyperliquid(t *testing.T) {
 	}
 }
 
-
 func TestParseHyperliquid_SkipsDelisted(t *testing.T) {
 	// Arrange
 	data := []byte(`[
