@@ -1,51 +1,118 @@
 <script lang="ts">
   import {
+    findBiggestGap,
     formatGap,
     formatRate,
     formatUsd,
     gapDirection,
-    type Snapshot,
+    sortRows,
+    type ExchangeName,
+    type Period,
+    type Row,
+    type Sort,
+    type SortColumn,
   } from './funding'
 
-  let { snapshot }: { snapshot: Snapshot } = $props()
+  type Props = {
+    rows: Row[]
+    exchanges: ExchangeName[]
+    period: Period
+    favorites: Set<string>
+    onToggleFavorite: (coin: string) => void
+  }
 
-  // Biggest open interest first.
-  const rows = $derived(
-    [...snapshot.rows].sort((a, b) => b.openInterestUsd - a.openInterestUsd),
-  )
+  let { rows, exchanges, period, favorites, onToggleFavorite }: Props = $props()
+
+  let sort = $state<Sort>({ column: 'openInterest', descending: true })
+
+  const sortedRows = $derived(sortRows(rows, sort, exchanges))
+
+  function sortBy(column: SortColumn) {
+    if (sort.column === column) {
+      sort.descending = !sort.descending
+    } else {
+      sort = { column, descending: column !== 'coin' }
+    }
+  }
+
+  function sortDirection(column: SortColumn) {
+    if (sort.column !== column) return 'none'
+    return sort.descending ? 'descending' : 'ascending'
+  }
 </script>
+
+{#snippet header(column: SortColumn, label: string)}
+  {@const direction = sortDirection(column)}
+  <th scope="col" aria-sort={direction}>
+    <button type="button" class="sort" onclick={() => sortBy(column)}>
+      {label}
+      <span class="arrow" aria-hidden="true">
+        {direction === 'descending' ? '↓' : direction === 'ascending' ? '↑' : ''}
+      </span>
+    </button>
+  </th>
+{/snippet}
 
 <div class="scroll">
   <table>
     <thead>
       <tr>
-        <th scope="col">Market</th>
-        <th scope="col">HL open interest</th>
-        <th scope="col">Hyperliquid</th>
-        {#each snapshot.exchanges as exchange (exchange)}
-          <th scope="col">{exchange}</th>
+        {@render header('coin', 'Market')}
+        {@render header('openInterest', 'HL open interest')}
+        {@render header('hyperliquid', 'Hyperliquid')}
+        {#each exchanges as exchange (exchange)}
+          {@render header(exchange, exchange)}
         {/each}
+        {@render header('biggestGap', 'Biggest gap')}
       </tr>
     </thead>
     <tbody>
-      {#each rows as row (row.coin)}
+      {#each sortedRows as row (row.coin)}
+        {@const isFavorite = favorites.has(row.coin)}
+        {@const biggest = findBiggestGap(row, exchanges)}
         <tr>
-          <th scope="row">{row.coin}</th>
+          <th scope="row">
+            <button
+              type="button"
+              class="star"
+              class:active={isFavorite}
+              aria-pressed={isFavorite}
+              aria-label={`Favorite ${row.coin}`}
+              onclick={() => onToggleFavorite(row.coin)}
+            >
+              {isFavorite ? '★' : '☆'}
+            </button>
+            {row.coin}
+          </th>
           <td>{formatUsd(row.openInterestUsd)}</td>
-          <td>{formatRate(row.hyperliquid)}</td>
-          {#each snapshot.exchanges as exchange (exchange)}
+          <td>{formatRate(row.hyperliquid, period)}</td>
+          {#each exchanges as exchange (exchange)}
             {@const quote = row.quotes[exchange]}
             <td>
               {#if quote}
-                {formatRate(quote.rate)}
-                <span class="gap {gapDirection(quote.gap)}">
-                  {formatGap(quote.gap)}
+                {formatRate(quote.rate, period)}
+                <span class="gap {gapDirection(quote.gap, period)}">
+                  {formatGap(quote.gap, period)}
                 </span>
               {:else}
                 <span class="missing">-</span>
               {/if}
             </td>
           {/each}
+          <td>
+            {#if biggest}
+              <span class={gapDirection(biggest.gap, period)}>
+                {formatGap(biggest.gap, period)}
+              </span>
+              <span class="exchange">{biggest.exchange}</span>
+            {:else}
+              <span class="missing">-</span>
+            {/if}
+          </td>
+        </tr>
+      {:else}
+        <tr>
+          <td class="empty" colspan={exchanges.length + 4}>No coins found.</td>
         </tr>
       {/each}
     </tbody>
@@ -54,7 +121,8 @@
 
 <style>
   .scroll {
-    max-height: calc(100vh - 11rem);
+    max-height: calc(100vh - 15rem);
+    min-height: 20rem;
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: 10px;
@@ -81,6 +149,7 @@
     position: sticky;
     top: 0;
     z-index: 1;
+    padding: 0;
     background: var(--panel);
     color: var(--muted);
     font-size: 0.85rem;
@@ -98,7 +167,39 @@
     z-index: 2;
   }
 
-  .gap {
+  button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .sort {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    text-align: inherit;
+  }
+
+  .sort:hover,
+  .star:hover {
+    color: var(--text);
+  }
+
+  .arrow {
+    display: inline-block;
+    width: 0.8em;
+  }
+
+  .star {
+    padding: 0.2rem 0.4rem 0.2rem 0;
+    color: var(--muted);
+  }
+
+  .star.active {
+    color: var(--warning);
+  }
+
+  .gap,
+  .exchange {
     display: block;
     font-size: 0.8rem;
   }
@@ -112,7 +213,14 @@
   }
 
   .same,
-  .missing {
+  .missing,
+  .exchange {
     color: var(--muted);
+  }
+
+  .empty {
+    padding: 2rem;
+    color: var(--muted);
+    text-align: center;
   }
 </style>
