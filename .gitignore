@@ -1,0 +1,17 @@
+# Built programs
+/fundingscope
+/cmd/fundingscope/fundingscope
+/dist/
+*.exe
+
+# Test output
+*.test
+*.out
+
+# Secrets
+.env
+
+# Editor and system files
+.idea/
+.vscode/
+.DS_Store
