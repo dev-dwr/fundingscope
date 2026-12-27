@@ -1,11 +1,12 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
 export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
   plugins: [svelte()],
+  server: {
+    // On Dev, send API calls to the Go server.
+    proxy: {
+      '/api': 'http://127.0.0.1:8080',
+    },
+  },
 })
