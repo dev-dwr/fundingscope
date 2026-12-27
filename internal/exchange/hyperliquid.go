@@ -70,7 +70,7 @@ func parseHyperliquid(data []byte) ([]Market, error) {
 			continue
 		}
 		markets = append(markets, Market{
-			Symbol:          coin.Name,
+			Symbol:          baseCoin(coin.Name),
 			HourlyRate:      stats[i].Funding,
 			OpenInterestUSD: stats[i].OpenInterest * stats[i].MarkPrice,
 		})

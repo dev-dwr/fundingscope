@@ -5,12 +5,24 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"time"
 
+	"github.com/dev-dwr/fundingscope/internal/collector"
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/funding"
 )
+
+const rowsToShow = 20
+
+var sources = []collector.Source{
+	{Name: "Binance", Fetch: exchange.FetchBinance},
+	{Name: "Bybit", Fetch: exchange.FetchBybit},
+	{Name: "OKX", Fetch: exchange.FetchOKX},
+	{Name: "Bitget", Fetch: exchange.FetchBitget},
+	{Name: "Gate", Fetch: exchange.FetchGate},
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -22,36 +34,51 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// Every row starts from Hyperliquid, so we can't continue without it.
 	markets, err := exchange.FetchHyperliquid(ctx)
 	if err != nil {
 		return err
 	}
-	binance, err := exchange.FetchBinance(ctx)
-	if err != nil {
-		return err
-	}
-
-	binanceRates := make(map[string]float64)
-	for _, m := range binance {
-		binanceRates[m.Symbol] = m.HourlyRate
-	}
+	rates := collector.Collect(ctx, sources)
 
 	// Biggest open interest first.
 	slices.SortFunc(markets, func(a, b exchange.Market) int {
 		return cmp.Compare(b.OpenInterestUSD, a.OpenInterestUSD)
 	})
 
-	fmt.Printf("%-10s %16s %12s %12s %12s\n", "Market", "OI (USD)", "Hyperliquid", "Binance", "Gap")
-	for _, m := range markets[:min(20, len(markets))] {
-		rate, found := binanceRates[m.Symbol]
-		if !found {
-			fmt.Printf("%-10s %16.0f %11.5f%% %12s %12s\n",
-				m.Symbol, m.OpenInterestUSD, m.HourlyRate*100, "-", "-")
-			continue
-		}
-		gap := funding.Gap(rate, m.HourlyRate)
-		fmt.Printf("%-10s %16.0f %11.5f%% %11.5f%% %+11.5f%%\n",
-			m.Symbol, m.OpenInterestUSD, m.HourlyRate*100, rate*100, gap*100)
+	printHeader()
+	for _, m := range markets[:min(rowsToShow, len(markets))] {
+		printRow(m, rates)
 	}
 	return nil
+}
+
+func printHeader() {
+	fmt.Printf("%-8s %14s %11s", "Market", "HL OI (USD)", "HL")
+	for _, source := range sources {
+		fmt.Printf(" %10s", source.Name)
+	}
+	fmt.Printf("   %s\n", "Biggest gap")
+}
+
+func printRow(m exchange.Market, rates []map[string]float64) {
+	fmt.Printf("%-8s %14.0f %10.5f%%", m.Symbol, m.OpenInterestUSD, m.HourlyRate*100)
+
+	biggestGap := 0.0
+	biggestName := ""
+	for i, source := range sources {
+		rate, found := rates[i][m.Symbol]
+		if !found {
+			fmt.Printf(" %10s", "-")
+			continue
+		}
+		fmt.Printf(" %9.5f%%", rate*100)
+
+		gap := funding.Gap(rate, m.HourlyRate)
+		if math.Abs(gap) > math.Abs(biggestGap) {
+			biggestGap = gap
+			biggestName = source.Name
+		}
+	}
+	fmt.Printf("   %+.5f%% %s\n", biggestGap*100, biggestName)
 }

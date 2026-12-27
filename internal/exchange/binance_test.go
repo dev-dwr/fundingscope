@@ -24,7 +24,7 @@ func TestParseBinance_CustomInterval(t *testing.T) {
 	// Arrange
 	rates := []byte(`[{"symbol": "1000PEPEUSDT", "lastFundingRate": "0.00008"}]`)
 	intervals := []byte(`[{"symbol": "1000PEPEUSDT", "fundingIntervalHours": 4}]`)
-	want := Market{Symbol: "kPEPE", HourlyRate: 0.00002}
+	want := Market{Symbol: "PEPE", HourlyRate: 0.00002}
 
 	// Act
 	got, err := parseBinance(rates, intervals)

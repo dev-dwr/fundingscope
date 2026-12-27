@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"log"
 	"strings"
-
-	"github.com/dev-dwr/fundingscope/internal/funding"
 )
 
 const (
@@ -29,7 +27,6 @@ type binanceInterval struct {
 }
 
 // FetchBinance returns the current USDT markets from Binance.
-// It does not set OpenInterestUSD.
 func FetchBinance(ctx context.Context) ([]Market, error) {
 	rates, err := get(ctx, binanceRatesURL)
 	if err != nil {
@@ -64,30 +61,16 @@ func parseBinance(ratesData, intervalsData []byte) ([]Market, error) {
 		if !isUSDT || r.FundingRate == "" {
 			continue
 		}
-
-		rate, err := strconv.ParseFloat(r.FundingRate, 64)
-		if err != nil {
-			return nil, fmt.Errorf("parse binance %s: %w", r.Symbol, err)
-		}
 		hours, found := hoursBySymbol[r.Symbol]
 		if !found {
 			hours = binanceDefaultHours
 		}
-		hourly, err := funding.HourlyRate(rate, hours)
+		market, err := newMarket(coin, r.FundingRate, hours)
 		if err != nil {
-			return nil, fmt.Errorf("parse binance %s: %w", r.Symbol, err)
+			log.Printf("skip binance %s: %v", r.Symbol, err)
+			continue
 		}
-
-		markets = append(markets, Market{Symbol: binanceSymbol(coin), HourlyRate: hourly})
+		markets = append(markets, market)
 	}
 	return markets, nil
-}
-
-// binanceSymbol changes a Binance name to the Hyperliquid one,
-// for example 1000PEPE to kPEPE.
-func binanceSymbol(coin string) string {
-	if name, found := strings.CutPrefix(coin, "1000"); found {
-		return "k" + name
-	}
-	return coin
 }
