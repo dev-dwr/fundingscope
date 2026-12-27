@@ -4,12 +4,21 @@
 /dist/
 *.exe
 
+# Web page
+/web/node_modules/
+/web/dist/
+
 # Test output
 *.test
 *.out
 
 # Secrets
 .env
+.env.*
+!.env.example
+
+# Logs
+*.log
 
 # Editor and system files
 .idea/
