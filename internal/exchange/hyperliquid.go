@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 )
@@ -21,6 +20,22 @@ type hyperliquidStats struct {
 	Funding      float64 `json:"funding,string"`
 	OpenInterest float64 `json:"openInterest,string"`
 	MarkPrice    float64 `json:"markPx,string"`
+}
+
+// FetchHyperliquid returns the current markets from Hyperliquid.
+func FetchHyperliquid(ctx context.Context) ([]Market, error) {
+	body := strings.NewReader(`{"type":"metaAndAssetCtxs"}`)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hyperliquidURL, body)
+	if err != nil {
+		return nil, fmt.Errorf("create hyperliquid request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	data, err := send(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch hyperliquid: %w", err)
+	}
+	return parseHyperliquid(data)
 }
 
 // parseHyperliquid reads the answer of the "metaAndAssetCtxs" request.
@@ -61,30 +76,4 @@ func parseHyperliquid(data []byte) ([]Market, error) {
 		})
 	}
 	return markets, nil
-}
-
-// FetchHyperliquid returns the current markets from Hyperliquid.
-func FetchHyperliquid(ctx context.Context) ([]Market, error) {
-	body := strings.NewReader(`{"type":"metaAndAssetCtxs"}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hyperliquidURL, body)
-	if err != nil {
-		return nil, fmt.Errorf("create hyperliquid request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("call hyperliquid: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("call hyperliquid: status %s", resp.Status)
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("read hyperliquid: %w", err)
-	}
-	return parseHyperliquid(data)
 }
