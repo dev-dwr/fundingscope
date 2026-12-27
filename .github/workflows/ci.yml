@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  go:
+    name: Go
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -30,3 +31,26 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check types
+        run: npm run check
+
+      - name: Build
+        run: npm run build
