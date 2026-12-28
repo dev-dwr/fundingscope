@@ -1,0 +1,84 @@
+# How the server works
+
+This folder has the Go code of [fundingscope](../README.md). This page explains how the parts fit together, and why they are built this way.
+
+## The big picture
+
+Two jobs run in the background. Visitors only read what is already there.
+
+```
+Live rates, every 30 seconds
+  exchanges  ->  collector  ->  memory  ->  /api/funding
+
+Past payments, every hour
+  exchanges  ->  history  ->  SQLite  ->  /api/history
+```
+
+So more visitors never cause more calls to the exchanges, and a slow exchange never makes the page slow.
+
+## Packages
+
+| Package | What it does | Uses |
+|---|---|---|
+| `funding` | Small math: hourly rate, gap, median | nothing |
+| `exchange` | Gets data, one file per exchange | `funding` |
+| `store` | Saves payments in SQLite | nothing |
+| `collector` | Keeps the latest rates in memory | `exchange`, `funding` |
+| `history` | Loads missing payments and adds them up | `exchange`, `store`, `funding` |
+| `server` | The API and the web page | `collector`, `history` |
+
+
+## Decisions
+
+### Everything is compared per hour
+
+Exchanges pay every 1, 4 or 8 hours. Live rates are divided by their interval, so they can be compared. Past payments don't need this: we add up what was really paid in the same days.
+
+### Coins have one common name
+
+`kPEPE`, `1000PEPE` and `PEPE` all become `PEPE`. This is safe for funding, because it is a percentage. `Contract` keeps the exchange's own name for later calls.
+
+Coins are matched only by name. Two different coins with the same name would be compared by mistake.
+
+### One exchange can fail
+
+The other exchanges are loaded at the same time. If one fails, the rest still show. Only Hyperliquid is required, because every row starts from it. If it fails, the last good rates stay.
+
+### Live rates are in memory
+
+They are small and only useful while they are fresh, so they don't need a database. After a restart they are back in a few seconds.
+
+### Past payments are in SQLite
+
+It is one file and needs no server. Exchange, coin and time must be unique, so a payment can't be saved twice. After a restart, the sync continues from the newest saved payment.
+
+### Loading depends on the order
+
+- **Hyperliquid and Binance** send the oldest payments first. We save after every page.
+- **Bybit, OKX, Bitget and Gate** send the newest first. We save only when all pages of a coin are loaded. Saving earlier could hide a hole in the older payments.
+
+### Only finished days count
+
+A day or a block of 8 hours is used only when it ended at least 2 hours ago. The sync runs once per hour, so newer payments may still be missing.
+
+Two exchanges are compared only on days that both have. A payment at 00:00 belongs to the day that just ended.
+
+### The best trade uses the median
+
+A few extreme days can make a big total. The median shows a typical day, and the number of days shows how steady it was. Tiny gaps are ignored, because they are only rounding errors.
+
+### Open interest counts one side
+
+Every long has a short. Bitget adds both together, so we divide by 2. Bybit sends both numbers, and we use the single one. Binance allows only one contract per call, so it is loaded slowly in the background.
+
+### Few packages
+
+The server uses Go's standard library for HTTP and JSON. SQLite is the only outside package we chose, in a version that needs no C compiler.
+
+## Tests
+
+Tests are next to the code. They use small samples of real answers and never call an exchange.
+
+```
+go test -race ./...
+```
