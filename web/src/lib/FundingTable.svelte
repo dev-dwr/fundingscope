@@ -1,11 +1,13 @@
 <script lang="ts">
   import {
     findBiggestGap,
+    findTypicalDay,
     formatGap,
     formatRate,
     formatUsd,
     gapDirection,
     sortRows,
+    TYPICAL_DAY_DIGITS,
     type ExchangeName,
     type Quote,
     type Row,
@@ -77,6 +79,9 @@
           {@render header(exchange, exchange)}
         {/each}
         {@render header('biggestGap', 'Biggest gap')}
+        {#if view.days !== null}
+          {@render header('typicalDay', 'Typical day, long HL')}
+        {/if}
       </tr>
     </thead>
     <tbody>
@@ -137,10 +142,29 @@
               <span class="missing">-</span>
             {/if}
           </td>
+          {#if view.days !== null}
+            {@const typical = findTypicalDay(row, exchanges)}
+            <td>
+              {#if typical}
+                <span class={gapDirection(typical.typicalGap, TYPICAL_DAY_DIGITS)}>
+                  {formatGap(typical.typicalGap, TYPICAL_DAY_DIGITS)}
+                </span>
+                <span class="exchange">{typical.exchange}</span>
+                {@render positiveDays(typical)}
+              {:else}
+                <span class="missing">-</span>
+              {/if}
+            </td>
+          {/if}
         </tr>
       {:else}
         <tr>
-          <td class="empty" colspan={exchanges.length + 4}>No coins found.</td>
+          <td
+            class="empty"
+            colspan={exchanges.length + (view.days === null ? 4 : 5)}
+          >
+            No coins found.
+          </td>
         </tr>
       {/each}
     </tbody>

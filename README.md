@@ -10,7 +10,8 @@ Compare live and past crypto funding rates between Hyperliquid and other exchang
 - The gap between Hyperliquid and each exchange, and the biggest gap for each coin
 - Funding that was really paid in the last 8 hours, day, week, month or 3 months
 - The number of days when the gap was positive, for the week, month and 3 months
-- Search, sorting and favorites
+- The gap on a typical day, to find gaps that last
+- Search, sorting, favorites and a filter for small markets
 - One program to run, with no API keys and no database server to set up
 
 ## Run
@@ -46,9 +47,11 @@ go build ./cmd/fundingscope
 - **Gap:** the other exchange's rate minus Hyperliquid's. Green means the other exchange is higher, red means Hyperliquid is higher.
 - **Gap in the paid views:** a positive (green) gap means that long Hyperliquid and short the other exchange earned funding. The gap uses only the days that both exchanges have, so it can differ from the two totals.
 - **"5/7 days":** the gap was positive on 5 of the 7 days that both exchanges have.
+- **Typical day, long HL:** the best exchange for long Hyperliquid and short that exchange. For each exchange, the page puts the daily gaps in order and takes the middle one (the median), so one very big day changes it very little. The column shows the exchange with the highest value. For example, with +0.05% on Binance and -0.06% on Gate, it shows +0.05% Binance. A negative value means that no exchange paid for this trade on a typical day. Click the column name to put the best coins first, and check the days below the value: a coin with only a few shared days tells you little.
 - **"3 days" under a Hyperliquid total:** there are only 3 days of payments for that coin.
-- **Days** are only shown for Week, Month and 3 Months.
+- **Days** and **Typical day, long HL** are only shown for Week, Month and 3 Months.
 - **`-`** means there is no data for that coin.
+- **Any size, $1M+, $5M+ and $20M+:** show only coins with at least that much open interest on Hyperliquid. Open interest is the value of all open positions, and small markets are harder to trade. The filter uses the current open interest in all views, and it also hides coins with no known open interest. Your browser remembers your choice.
 
 ## API
 
@@ -99,14 +102,14 @@ A block or day is used only when it ended at least 2 hours ago.
       "hyperliquid": 0.0012,
       "days": 7,
       "quotes": {
-        "Binance": { "rate": 0.0015, "gap": 0.0003, "positiveDays": 5, "days": 7 }
+        "Binance": { "rate": 0.0015, "gap": 0.0003, "typicalGap": 0.00004, "positiveDays": 5, "days": 7 }
       }
     }
   ]
 }
 ```
 
-Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in that week. `from` and `to` are the start and end of the period. In a quote, `days` counts the days that both exchanges have, and `positiveDays` counts those with a positive gap.
+Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in that week. `from` and `to` are the start and end of the period. In a quote, `days` counts the days that both exchanges have, and `positiveDays` counts those with a positive gap. `typicalGap` is the median of the daily gaps on those shared days, so it is a fraction for one day.
 
 `rows` is empty until the first payments are saved.
 

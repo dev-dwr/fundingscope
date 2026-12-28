@@ -24,7 +24,8 @@ const (
 // both have payments.
 type Quote struct {
 	Rate         float64 `json:"rate"`
-	Gap          float64 `json:"gap"` // Rate minus Hyperliquid's rate
+	Gap          float64 `json:"gap"`        // Rate minus Hyperliquid's rate
+	TypicalGap   float64 `json:"typicalGap"` // median of the daily gaps
 	PositiveDays int     `json:"positiveDays"`
 	Days         int     `json:"days"`
 }
@@ -127,6 +128,11 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 		byCoin[total.Coin] = row
 	}
 
+	type coinExchange struct {
+		coin     string
+		exchange string
+	}
+	dailyGaps := make(map[coinExchange][]float64)
 	for _, total := range totals {
 		if total.Exchange == hyperliquid {
 			continue
@@ -146,6 +152,16 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 			quote.PositiveDays++
 		}
 		quotes[total.Exchange] = quote
+
+		key := coinExchange{total.Coin, total.Exchange}
+		dailyGaps[key] = append(dailyGaps[key], gap)
+	}
+
+	for key, gaps := range dailyGaps {
+		quotes := byCoin[key.coin].Quotes
+		quote := quotes[key.exchange]
+		quote.TypicalGap = median(gaps)
+		quotes[key.exchange] = quote
 	}
 
 	rows := []Row{} // not nil, so the JSON is an empty list and not null
@@ -156,4 +172,15 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 		return strings.Compare(a.Coin, b.Coin)
 	})
 	return rows
+}
+
+// median returns the middle value, or the average of the two middle values
+// when the number of values is even. It needs at least one value.
+func median(values []float64) float64 {
+	sorted := slices.Sorted(slices.Values(values))
+	middle := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[middle]
+	}
+	return (sorted[middle-1] + sorted[middle]) / 2
 }

@@ -3,6 +3,7 @@
   import { loadFavorites, saveFavorites } from './lib/favorites'
   import {
     addOpenInterest,
+    filterByOpenInterest,
     formatDates,
     LIVE,
     loadHistory,
@@ -16,6 +17,11 @@
     type View,
   } from './lib/funding'
   import FundingTable from './lib/FundingTable.svelte'
+  import {
+    loadMinOpenInterest,
+    MIN_OPEN_INTEREST_OPTIONS,
+    saveMinOpenInterest,
+  } from './lib/minOpenInterest'
 
   const REFRESH_MS = 10_000
   const HISTORY_REFRESH_MS = 5 * 60_000
@@ -31,6 +37,7 @@
   let sort = $state.raw<Sort>({ column: 'openInterest', descending: true })
   let favorites = $state.raw(loadFavorites())
   let favoritesOnly = $state(false)
+  let minOpenInterest = $state(loadMinOpenInterest())
 
   const isLive = $derived(view === LIVE)
   const exchanges = $derived((isLive ? snapshot : history)?.exchanges ?? [])
@@ -42,7 +49,7 @@
   const showTable = $derived(isLive ? snapshot !== null : allRows.length > 0)
 
   const rows = $derived(
-    searchRows(allRows, search).filter(
+    filterByOpenInterest(searchRows(allRows, search), minOpenInterest).filter(
       (row) => !favoritesOnly || favorites.has(row.coin),
     ),
   )
@@ -62,6 +69,9 @@
     view = next
     history = null // never show old numbers under the new label
     historyFailed = false
+    if (next.days === null && sort.column === 'typicalDay') {
+      sort = { column: 'openInterest', descending: true } // no such column here
+    }
   }
 
   // Leaving a view cancels its request, so a late answer is never used.
@@ -141,10 +151,20 @@
         aria-label="Search by market"
         bind:value={search}
       />
+      <select
+        aria-label="Minimum Hyperliquid open interest"
+        bind:value={minOpenInterest}
+        onchange={() => saveMinOpenInterest(minOpenInterest)}
+      >
+        {#each MIN_OPEN_INTEREST_OPTIONS as option (option.value)}
+          <option value={option.value}>{option.label}</option>
+        {/each}
+      </select>
       <label>
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
       </label>
+      <span class="count">{rows.length} of {allRows.length} coins</span>
     {/if}
   </div>
 
@@ -190,7 +210,8 @@
       {#if view.days !== null}
         “5/7 days” means the gap was positive on 5 of the 7 days that both
         exchanges have. The gap uses only those shared days, so it can differ
-        from the two totals.
+        from the two totals. “Typical day, long HL” shows the exchange with the
+        highest typical daily gap.
       {/if}
     </p>
   {/if}
@@ -229,6 +250,19 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--panel);
+  }
+
+  select {
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+  }
+
+  .count {
+    color: var(--muted);
   }
 
   .switch {

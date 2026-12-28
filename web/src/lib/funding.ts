@@ -3,6 +3,7 @@ export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 export type Quote = {
   rate: number
   gap: number // compared to Hyperliquid
+  typicalGap?: number // median of the daily gaps, only in past views
   positiveDays?: number // only in past views
   days?: number // only in past views
 }
@@ -37,6 +38,11 @@ export type History = {
 
 export type BiggestGap = Quote & {
   exchange: ExchangeName
+}
+
+export type TypicalDay = Quote & {
+  exchange: ExchangeName
+  typicalGap: number
 }
 
 // Loading
@@ -132,6 +138,7 @@ export type SortColumn =
   | 'openInterest'
   | 'hyperliquid'
   | 'biggestGap'
+  | 'typicalDay'
   | ExchangeName
 
 export type Sort = {
@@ -142,6 +149,13 @@ export type Sort = {
 export function searchRows(rows: Row[], search: string): Row[] {
   const text = search.trim().toLowerCase()
   return rows.filter((row) => row.coin.toLowerCase().includes(text))
+}
+
+export function filterByOpenInterest(rows: Row[], minimum: number): Row[] {
+  if (minimum === 0) return rows
+  return rows.filter(
+    (row) => row.openInterestUsd !== null && row.openInterestUsd >= minimum,
+  )
 }
 
 export function sortRows(
@@ -181,6 +195,8 @@ function sortValue(
       const biggest = findBiggestGap(row, exchanges)
       return biggest ? Math.abs(biggest.gap) : null
     }
+    case 'typicalDay':
+      return findTypicalDay(row, exchanges)?.typicalGap ?? null
     default:
       return row.quotes[column]?.gap ?? null
   }
@@ -200,7 +216,25 @@ export function findBiggestGap(
   return biggest
 }
 
+// The best exchange for long Hyperliquid and short the other exchange.
+export function findTypicalDay(
+  row: Row,
+  exchanges: ExchangeName[],
+): TypicalDay | null {
+  let best: TypicalDay | null = null
+  for (const exchange of exchanges) {
+    const quote = row.quotes[exchange]
+    if (quote?.typicalGap === undefined) continue
+    if (best === null || quote.typicalGap > best.typicalGap) {
+      best = { ...quote, typicalGap: quote.typicalGap, exchange }
+    }
+  }
+  return best
+}
+
 // Formatting
+
+export const TYPICAL_DAY_DIGITS = 4
 
 const usd = new Intl.NumberFormat('en-US', {
   style: 'currency',
