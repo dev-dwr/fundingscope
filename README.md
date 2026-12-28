@@ -130,6 +130,16 @@ docker build -t fundingscope .
   - Below zero: short Hyperliquid, long the other exchange.
 
   The profit is always shown as a positive number, in percent per day, before fees. For example, with +0.05% on Binance and -0.06% on Gate, it shows 0.0600% and "short HL, long Gate". Below it, "35/45 days" means that the gap was on the side of this trade on 35 of the 45 shared days. Days with no gap count for neither side. Click the column name to put the best coins first, and check the days: a coin with only a few shared days tells you little. A `-` means there is no data, no typical gap, or no exchange with enough open interest.
+- **"0.13% fees, 8 days to earn back" under Best trade:** the fees for all four orders, opening and closing on both exchanges, and how many typical days it takes to earn them back. The days are the fees divided by the typical daily profit, rounded up. They do not depend on leverage, because fees and funding both grow with the size of the position. The fees do not change the sorting or which exchange is picked.
+- **Maker in, taker out, Maker in and out, and Taker in and out:** which fees to use, in Week, Month and 3 Months. "In" is opening the trade and "out" is closing it, on both exchanges. **Maker in, taker out** is the default: Hyperliquid maker + other maker + Hyperliquid taker + other taker. The other two are 2 × (Hyperliquid fee + fee of the other exchange). Your browser remembers your choice. These are standard fees without discounts, as of 28 December 2026, and they can change. Price differences and slippage are not included.
+
+  | Exchange | Maker | Taker |
+  | --- | --- | --- |
+  | Hyperliquid | 0.015% | 0.045% |
+  | Binance, OKX, Gate | 0.02% | 0.05% |
+  | Bybit | 0.02% | 0.055% |
+  | Bitget | 0.02% | 0.06% |
+
 - **"3 days" under a Hyperliquid total:** there are only 3 days of payments for that coin.
 - **Days** and **Best trade** are only shown for Week, Month and 3 Months.
 - **`-`** means there is no data for that coin.

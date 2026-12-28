@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { loadFavorites, saveFavorites } from './lib/favorites'
+  import { FEE_OPTIONS, loadFeeType, saveFeeType } from './lib/fees'
   import {
     addOpenInterest,
     filterByOpenInterest,
@@ -39,6 +40,7 @@
   let favorites = $state.raw(loadFavorites())
   let favoritesOnly = $state(false)
   let minOpenInterest = $state(loadMinOpenInterest())
+  let feeType = $state(loadFeeType())
 
   // The open interest view uses the live data too.
   const isLive = $derived(view.period === null)
@@ -172,6 +174,17 @@
           <option value={option.value}>{option.label}</option>
         {/each}
       </select>
+      {#if view.days !== null}
+        <select
+          aria-label="Fees for the best trade"
+          bind:value={feeType}
+          onchange={() => saveFeeType(feeType)}
+        >
+          {#each FEE_OPTIONS as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      {/if}
       <label>
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
@@ -200,6 +213,7 @@
       {exchanges}
       {view}
       {minOpenInterest}
+      {feeType}
       bind:sort
       {favorites}
       onToggleFavorite={toggleFavorite}
@@ -235,6 +249,16 @@
         funding, and the days with a gap on that side.
       {/if}
     </p>
+    {#if view.days !== null}
+      <p class="note">
+        The fees under “Best trade” are for all four orders: opening and closing
+        on both exchanges. “Maker in, taker out” means opening with maker orders
+        and closing with taker orders. They are standard fees without discounts,
+        and they can change. Price differences and slippage are not included.
+        The days to earn back are the fees divided by the typical daily profit,
+        rounded up. They do not depend on leverage.
+      </p>
+    {/if}
   {/if}
 </main>
 

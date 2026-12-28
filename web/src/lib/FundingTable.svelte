@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatCosts, type FeeType } from './fees'
   import {
     BEST_TRADE_DIGITS,
     findBestTrade,
@@ -23,6 +24,7 @@
     exchanges: ExchangeName[]
     view: View
     minOpenInterest: number
+    feeType: FeeType
     sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
@@ -33,6 +35,7 @@
     exchanges,
     view,
     minOpenInterest,
+    feeType,
     sort = $bindable(),
     favorites,
     onToggleFavorite,
@@ -182,6 +185,7 @@
                   {/if}
                 </span>
                 <span class="days">{best.profitDays}/{best.days} days</span>
+                <span class="days">{formatCosts(best, feeType)}</span>
               {:else}
                 <span class="missing">-</span>
               {/if}
