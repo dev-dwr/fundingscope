@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  # The same checks as for every push. If one fails, nothing is published.
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  files:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to add files to the release
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The page comes first, because Go puts web/dist into the program.
+      - name: Build the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build the programs
+        env:
+          CGO_ENABLED: 0
+        run: |
+          mkdir release
+          GOOS=darwin GOARCH=arm64 go build -o release/fundingscope-macos-arm64 ./cmd/fundingscope
+          GOOS=darwin GOARCH=amd64 go build -o release/fundingscope-macos-amd64 ./cmd/fundingscope
+          GOOS=linux GOARCH=arm64 go build -o release/fundingscope-linux-arm64 ./cmd/fundingscope
+          GOOS=linux GOARCH=amd64 go build -o release/fundingscope-linux-amd64 ./cmd/fundingscope
+          GOOS=windows GOARCH=amd64 go build -o release/fundingscope-windows-amd64.exe ./cmd/fundingscope
+          cd release
+          sha256sum fundingscope-* > checksums.txt
+
+      - name: Add the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" release/* --clobber
+
+  image:
+    needs: files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # to publish the image
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Release v1.2.3 becomes image 1.2.3. A pre-release does not get "latest".
+      - name: Build and publish the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          tags=(--tag "${IMAGE}:${TAG#v}")
+          if [ "$PRERELEASE" = false ]; then
+            tags+=(--tag "${IMAGE}:latest")
+          fi
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 "${tags[@]}" --push .

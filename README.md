@@ -15,9 +15,51 @@ Compare live and past crypto funding rates between Hyperliquid and other exchang
 - Search, sorting, favorites and a filter for small markets
 - One program to run, with no API keys and no database server to set up
 
-## Run
+## Download and run
 
-You need [Go](https://go.dev/dl/) 1.25 or newer and the LTS version of [Node.js](https://nodejs.org/).
+You don't need Go or Node.js for this. Get the file for your computer from the [latest release](https://github.com/dev-dwr/fundingscope/releases/latest):
+
+| Computer | File |
+|---|---|
+| Mac with Apple chip | `fundingscope-macos-arm64` |
+| Mac with Intel chip | `fundingscope-macos-amd64` |
+| Linux, ARM | `fundingscope-linux-arm64` |
+| Linux, Intel or AMD | `fundingscope-linux-amd64` |
+| Windows, Intel or AMD | `fundingscope-windows-amd64.exe` |
+
+Put it in a folder of its own and open a terminal there. On macOS and Linux, make the file executable once and start it, here for a Mac with Apple chip:
+
+```
+chmod +x fundingscope-macos-arm64
+./fundingscope-macos-arm64
+```
+
+On Windows:
+
+```
+.\fundingscope-windows-amd64.exe
+```
+
+Open http://localhost:8080. Press Ctrl + C in the terminal to stop the program.
+
+The program creates a `data` folder in the folder where you start it, and saves past payments there. Always start it from the same folder, or it begins again with an empty database.
+
+**Warnings:** the files are not signed, so macOS and Windows may show a warning at the first start.
+
+- macOS: open System Settings, then Privacy & Security, and click **Open Anyway**.
+- Windows: click **More info**, then **Run anyway**.
+
+To check that your download is complete and unchanged, put `checksums.txt` from the same release next to it. On macOS, run:
+
+```
+shasum -a 256 --ignore-missing -c checksums.txt
+```
+
+On Linux, use `sha256sum` instead of `shasum -a 256`. On Windows, run `Get-FileHash fundingscope-windows-amd64.exe` in PowerShell and compare the result with the line in `checksums.txt`.
+
+## Run from the code
+
+You need [Go](https://go.dev/dl/) 1.27.5 or newer and the LTS version of [Node.js](https://nodejs.org/).
 
 ```
 git clone https://github.com/dev-dwr/fundingscope.git
@@ -42,18 +84,10 @@ The program listens on `localhost:8080`, so only your own computer can reach it.
 
 ## Run with Docker
 
-With [Docker](https://docs.docker.com/get-started/get-docker/) you don't need Go or Node.js. Build the image once:
+With [Docker](https://docs.docker.com/get-started/get-docker/) you don't need Go or Node.js. Start the published image, for Intel, AMD and ARM processors:
 
 ```
-git clone https://github.com/dev-dwr/fundingscope.git
-cd fundingscope
-docker build -t fundingscope .
-```
-
-Then start it:
-
-```
-docker run -d --name fundingscope -p 127.0.0.1:8080:8080 -v fundingscope-data:/app/data fundingscope
+docker run -d --name fundingscope -p 127.0.0.1:8080:8080 -v fundingscope-data:/app/data ghcr.io/dev-dwr/fundingscope:latest
 ```
 
 Open http://localhost:8080. The `127.0.0.1` in the command means that only your own computer can open the page.
@@ -66,7 +100,20 @@ docker stop fundingscope
 docker start fundingscope
 ```
 
-To update, get the new code, build the image again, remove the old container with `docker rm -f fundingscope`, and use the same `docker run` command. The backtest is not in the image.
+To update, get the new image and remove the old container. Then use the same `docker run` command again:
+
+```
+docker pull ghcr.io/dev-dwr/fundingscope:latest
+docker rm -f fundingscope
+```
+
+Instead of `latest` you can use a version, for example `1.0.0` for release `v1.0.0`. The backtest is not in the image.
+
+To build the image yourself, run this in the main folder. Then use `fundingscope` instead of `ghcr.io/dev-dwr/fundingscope:latest` in the `docker run` command:
+
+```
+docker build -t fundingscope .
+```
 
 ## How to read the page
 
@@ -236,7 +283,7 @@ The tests use sample data, so they don't call any exchange.
 - [x] Paid funding for 8 hours, day, week, month and 3 months
 - [x] Open interest for the other exchanges
 - [x] Dockerfile to build and run it with Docker
-- [ ] Published Docker image and ready program files
+- [x] Published Docker image and ready program files
 
 ## Note
 
