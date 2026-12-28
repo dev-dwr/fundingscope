@@ -9,19 +9,31 @@ permissions:
   contents: read
 
 jobs:
-  go:
-    name: Go
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - name: Check formatting
+      # The page comes first, because Go puts web/dist into the program.
+      - name: Check and build the page
+        working-directory: web
         run: |
-          gofmt -d .
-          test -z "$(gofmt -l .)"
+          npm ci
+          npm run check
+          npm run build
+
+      - name: Check Go formatting
+        run: |
+          gofmt -d cmd internal web/embed.go
+          test -z "$(gofmt -l cmd internal web/embed.go)"
 
       - name: Vet
         run: go vet ./...
@@ -31,26 +43,3 @@ jobs:
 
       - name: Build
         run: go build ./...
-
-  web:
-    name: Web
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install packages
-        run: npm ci
-
-      - name: Check types
-        run: npm run check
-
-      - name: Build
-        run: npm run build

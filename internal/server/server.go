@@ -3,6 +3,7 @@ package server
 
 import (
 	"encoding/json"
+	"io/fs"
 	"log"
 	"net/http"
 
@@ -14,10 +15,11 @@ type SnapshotReader interface {
 	Snapshot() collector.Snapshot
 }
 
-// New returns a handler with all routes of the app.
-func New(rates SnapshotReader) http.Handler {
+// New returns a handler with the API and the web page.
+func New(rates SnapshotReader, page fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/funding", handleFunding(rates))
+	mux.Handle("GET /", http.FileServerFS(page))
 	return mux
 }
 

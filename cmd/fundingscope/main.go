@@ -13,6 +13,7 @@ import (
 	"github.com/dev-dwr/fundingscope/internal/collector"
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/server"
+	"github.com/dev-dwr/fundingscope/web"
 )
 
 const (
@@ -40,6 +41,10 @@ func main() {
 }
 
 func run() error {
+	page, err := web.Files()
+	if err != nil {
+		return err
+	}
 	// ctx is cancelled when you press Ctrl + C or the system stops the app.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -49,7 +54,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              address,
-		Handler:           server.New(cache),
+		Handler:           server.New(cache, page),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErr := make(chan error, 1)
