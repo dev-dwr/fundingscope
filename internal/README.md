@@ -1,10 +1,10 @@
 # How the server works
 
-This folder has the Go code of [fundingscope](../README.md). This page explains how the parts fit together, and why they are built this way.
+This folder has most of the Go code of [fundingscope](../README.md). The program starts in [main.go](../cmd/fundingscope/main.go). This page explains how the parts fit together, and why they are built this way.
 
 ## The big picture
 
-Two jobs run in the background. Visitors only read what is already there.
+Three jobs run in the background: the two below, and one that loads Binance's open interest every 5 minutes. Visitors only read what is already there.
 
 ```
 Live rates, every 30 seconds
@@ -13,8 +13,6 @@ Live rates, every 30 seconds
 Past payments, every hour
   exchanges  ->  history  ->  SQLite  ->  /api/history
 ```
-
-So more visitors never cause more calls to the exchanges, and a slow exchange never makes the page slow.
 
 ## Packages
 
@@ -32,7 +30,7 @@ So more visitors never cause more calls to the exchanges, and a slow exchange ne
 
 ### Everything is compared per hour
 
-Exchanges pay every 1, 4 or 8 hours. Live rates are divided by their interval, so they can be compared. Past payments don't need this: we add up what was really paid in the same days.
+Exchanges usually pay every 1, 4 or 8 hours, but this can change. Live rates are divided by their interval, so they can be compared. Past payments don't need this: we add up what was really paid in the same days.
 
 ### Coins have one common name
 
@@ -77,7 +75,7 @@ The server uses Go's standard library for HTTP and JSON. SQLite is the only outs
 
 ## Tests
 
-Tests are next to the code. They use small samples of real answers and never call an exchange.
+Tests are next to the code. They use small handwritten samples in each exchange's format and never call an exchange.
 
 ```
 go test -race ./...
