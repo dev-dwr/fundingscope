@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,9 +23,23 @@ const (
 	BinancePageSize = 1000
 )
 
+// Binance loads the markets and remembers the open interest, which is loaded
+// separately by RunOpenInterest.
+type Binance struct {
+	mu           sync.RWMutex       // protects openInterest
+	openInterest map[string]float64 // coins by contract
+}
+
+// NewBinance creates a Binance with no open interest yet. Call
+// RunOpenInterest to fill it.
+func NewBinance() *Binance {
+	return &Binance{openInterest: make(map[string]float64)}
+}
+
 type binanceRate struct {
 	Symbol      string `json:"symbol"`
 	FundingRate string `json:"lastFundingRate"`
+	MarkPrice   string `json:"markPrice"`
 }
 
 type binanceInterval struct {
@@ -37,8 +52,9 @@ type binancePayment struct {
 	Time int64   `json:"fundingTime"` // milliseconds
 }
 
-// FetchBinance returns the current USDT markets from Binance.
-func FetchBinance(ctx context.Context) ([]Market, error) {
+// Fetch returns the current USDT markets from Binance. Open interest comes
+// from memory and is unknown until RunOpenInterest has loaded it.
+func (b *Binance) Fetch(ctx context.Context) ([]Market, error) {
 	rates, err := get(ctx, binanceRatesURL)
 	if err != nil {
 		return nil, fmt.Errorf("fetch binance rates: %w", err)
@@ -47,7 +63,7 @@ func FetchBinance(ctx context.Context) ([]Market, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetch binance intervals: %w", err)
 	}
-	return parseBinance(rates, intervals)
+	return parseBinance(rates, intervals, b.savedOpenInterest())
 }
 
 // FetchBinancePayments returns one page of payments made after the given
@@ -66,7 +82,7 @@ func FetchBinancePayments(ctx context.Context, contract string, after time.Time)
 	return parseBinancePayments(data)
 }
 
-func parseBinance(ratesData, intervalsData []byte) ([]Market, error) {
+func parseBinance(ratesData, intervalsData []byte, openInterest map[string]float64) ([]Market, error) {
 	var rates []binanceRate
 	if err := json.Unmarshal(ratesData, &rates); err != nil {
 		return nil, fmt.Errorf("parse binance rates: %w", err)
@@ -98,6 +114,7 @@ func parseBinance(ratesData, intervalsData []byte) ([]Market, error) {
 			continue
 		}
 		market.Contract = r.Symbol
+		market.OpenInterestUSD = openInterest[r.Symbol] * numberOrZero(r.MarkPrice) // coins to dollars
 		markets = append(markets, market)
 	}
 	return markets, nil

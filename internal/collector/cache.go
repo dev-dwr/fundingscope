@@ -13,10 +13,11 @@ import (
 
 const refreshTimeout = 10 * time.Second
 
-// Quote is the hourly rate of one coin on one exchange.
+// Quote is the hourly rate and open interest of one coin on one exchange.
 type Quote struct {
-	Rate float64 `json:"rate"`
-	Gap  float64 `json:"gap"` // compared to Hyperliquid
+	Rate            float64 `json:"rate"`
+	Gap             float64 `json:"gap"`                       // compared to Hyperliquid
+	OpenInterestUSD float64 `json:"openInterestUsd,omitempty"` // left out when unknown
 }
 
 // Row is one coin with its rates on all exchanges.
@@ -76,8 +77,8 @@ func (c *Cache) Refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load %s: %w", c.hyperliquid.Name, err)
 	}
-	rates := Collect(ctx, c.others)
-	snapshot := buildSnapshot(markets, c.others, rates)
+	otherMarkets := Collect(ctx, c.others)
+	snapshot := buildSnapshot(markets, c.others, otherMarkets)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -93,7 +94,7 @@ func (c *Cache) Snapshot() Snapshot {
 	return c.snapshot
 }
 
-func buildSnapshot(markets []exchange.Market, others []Source, rates []map[string]float64) Snapshot {
+func buildSnapshot(markets []exchange.Market, others []Source, otherMarkets []map[string]exchange.Market) Snapshot {
 	snapshot := Snapshot{UpdatedAt: time.Now()}
 	for _, source := range others {
 		snapshot.Exchanges = append(snapshot.Exchanges, source.Name)
@@ -102,11 +103,15 @@ func buildSnapshot(markets []exchange.Market, others []Source, rates []map[strin
 	for _, m := range markets {
 		quotes := make(map[string]Quote)
 		for i, source := range others {
-			rate, found := rates[i][m.Symbol]
+			other, found := otherMarkets[i][m.Symbol]
 			if !found {
 				continue
 			}
-			quotes[source.Name] = Quote{Rate: rate, Gap: funding.Gap(rate, m.HourlyRate)}
+			quotes[source.Name] = Quote{
+				Rate:            other.HourlyRate,
+				Gap:             funding.Gap(other.HourlyRate, m.HourlyRate),
+				OpenInterestUSD: other.OpenInterestUSD,
+			}
 		}
 		snapshot.Rows = append(snapshot.Rows, Row{
 			Coin:            m.Symbol,

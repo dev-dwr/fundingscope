@@ -11,6 +11,7 @@ Compare live and past crypto funding rates between Hyperliquid and other exchang
 - Funding that was really paid in the last 8 hours, day, week, month or 3 months
 - The number of days when the gap was positive, for the week, month and 3 months
 - The gap on a typical day, to find gaps that last
+- Open interest on all six exchanges
 - Search, sorting, favorites and a filter for small markets
 - One program to run, with no API keys and no database server to set up
 
@@ -51,7 +52,8 @@ go build ./cmd/fundingscope
 - **"3 days" under a Hyperliquid total:** there are only 3 days of payments for that coin.
 - **Days** and **Typical day, long HL** are only shown for Week, Month and 3 Months.
 - **`-`** means there is no data for that coin.
-- **Any size, $1M+, $5M+ and $20M+:** show only coins with at least that much open interest on Hyperliquid. Open interest is the value of all open positions, and small markets are harder to trade. The filter uses the current open interest in all views, and it also hides coins with no known open interest. Your browser remembers your choice.
+- **Open interest:** the current value of all open positions on each exchange, in US dollars. Every long has a short, and we count only one side, so the numbers of all exchanges can be compared. Binance values take a few minutes to load after the start.
+- **Any size, $1M+, $5M+ and $20M+:** the minimum open interest. Small markets are harder to trade, and a trade needs two exchanges, so the filter checks both sides. A coin is shown only when Hyperliquid and at least one other exchange have at least that much. If another exchange has less, or its open interest is unknown, its cell is dimmed. Dimmed cells don't count in **Biggest gap** and **Typical day, long HL**, and they go last when you sort by that exchange. The filter uses the current open interest in all views. **Any size** shows everything. Your browser remembers your choice.
 
 ## API
 
@@ -67,14 +69,14 @@ go build ./cmd/fundingscope
       "openInterestUsd": 2525362830.35,
       "hyperliquid": 0.0000125,
       "quotes": {
-        "Binance": { "rate": 0.0000061225, "gap": -0.0000063775 }
+        "Binance": { "rate": 0.0000061225, "gap": -0.0000063775, "openInterestUsd": 5746656546.79 }
       }
     }
   ]
 }
 ```
 
-Rates are hourly fractions, so `0.0000125` means 0.00125% per hour. `openInterestUsd` is the open interest on Hyperliquid.
+Rates are hourly fractions, so `0.0000125` means 0.00125% per hour. `openInterestUsd` is the open interest in US dollars, one side only: in a row it is for Hyperliquid, and in a quote for that exchange. A quote leaves it out when it is unknown.
 
 The API answers with status 503 until the first rates are loaded.
 
@@ -119,6 +121,8 @@ The server loads all live rates every 30 seconds and keeps them in memory. Visit
 
 - If Hyperliquid fails, the last good rates stay on the page.
 - If another exchange fails, the rest still show.
+- If only the open interest of an exchange fails, its rates still show.
+- Binance sends open interest for one contract per call. The server loads it in the background every 5 minutes, only for coins on Hyperliquid, so the live rates never wait for it. After an error it keeps the old values.
 
 Past payments are saved in a SQLite file, `data/funding.db`. The server looks for new payments every hour and loads only the missing ones. Past totals stay in memory for 5 minutes.
 
@@ -167,7 +171,7 @@ The tests use sample data, so they don't call any exchange.
 - [x] Web page
 - [x] History of real funding payments
 - [x] Paid funding for 8 hours, day, week, month and 3 months
-- [ ] Open interest for the other exchanges
+- [x] Open interest for the other exchanges
 - [ ] Docker image and ready program files
 
 ## Note

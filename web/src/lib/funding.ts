@@ -3,6 +3,7 @@ export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 export type Quote = {
   rate: number
   gap: number // compared to Hyperliquid
+  openInterestUsd?: number // missing when unknown
   typicalGap?: number // median of the daily gaps, only in past views
   positiveDays?: number // only in past views
   days?: number // only in past views
@@ -70,7 +71,7 @@ async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export type View = {
   label: string
-  period: Period | null // null means live rates
+  period: Period | null // null means live data
   digits: number
   days: number | null // only in views where counting days is useful
   about: string
@@ -82,6 +83,14 @@ export const LIVE: View = {
   digits: 5,
   days: null,
   about: 'Current funding rates per hour.',
+}
+
+export const OPEN_INTEREST: View = {
+  label: 'Open interest',
+  period: null,
+  digits: 0,
+  days: null,
+  about: 'The value of all open positions now, in US dollars. One side only.',
 }
 
 export const VIEWS: View[] = [
@@ -121,14 +130,22 @@ export const VIEWS: View[] = [
     days: 90,
     about: 'Funding paid in the last 90 full days.',
   },
+  OPEN_INTEREST,
 ]
 
+// Past payments have no open interest, so it comes from the live rates.
 export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
-  const byCoin = new Map(liveRows.map((row) => [row.coin, row.openInterestUsd]))
-  return rows.map((row) => ({
-    ...row,
-    openInterestUsd: byCoin.get(row.coin) ?? null,
-  }))
+  const byCoin = new Map(liveRows.map((row) => [row.coin, row]))
+  return rows.map((row) => {
+    const live = byCoin.get(row.coin)
+    const quotes: QuotesByExchange = {}
+    for (const [name, quote] of Object.entries(row.quotes)) {
+      const exchange = name as ExchangeName
+      const openInterestUsd = live?.quotes[exchange]?.openInterestUsd
+      quotes[exchange] = { ...quote, openInterestUsd }
+    }
+    return { ...row, openInterestUsd: live?.openInterestUsd ?? null, quotes }
+  })
 }
 
 // Search and sorting
@@ -151,10 +168,28 @@ export function searchRows(rows: Row[], search: string): Row[] {
   return rows.filter((row) => row.coin.toLowerCase().includes(text))
 }
 
-export function filterByOpenInterest(rows: Row[], minimum: number): Row[] {
+// Unknown open interest is only big enough when there is no minimum.
+export function isBigEnough(
+  openInterestUsd: number | null | undefined,
+  minimum: number,
+): boolean {
+  return minimum === 0 || (openInterestUsd ?? 0) >= minimum
+}
+
+// Keeps coins that are big enough on Hyperliquid and on at least one other
+// exchange, because a trade needs both sides.
+export function filterByOpenInterest(
+  rows: Row[],
+  exchanges: ExchangeName[],
+  minimum: number,
+): Row[] {
   if (minimum === 0) return rows
   return rows.filter(
-    (row) => row.openInterestUsd !== null && row.openInterestUsd >= minimum,
+    (row) =>
+      isBigEnough(row.openInterestUsd, minimum) &&
+      exchanges.some((exchange) =>
+        isBigEnough(row.quotes[exchange]?.openInterestUsd, minimum),
+      ),
   )
 }
 
@@ -162,6 +197,8 @@ export function sortRows(
   rows: Row[],
   sort: Sort,
   exchanges: ExchangeName[],
+  view: View,
+  minimum: number,
 ): Row[] {
   const { column, descending } = sort
   const direction = descending ? -1 : 1
@@ -170,8 +207,8 @@ export function sortRows(
     if (column === 'coin') {
       return direction * a.coin.localeCompare(b.coin)
     }
-    const left = sortValue(a, column, exchanges)
-    const right = sortValue(b, column, exchanges)
+    const left = sortValue(a, column, exchanges, view, minimum)
+    const right = sortValue(b, column, exchanges, view, minimum)
 
     // Coins without a value always go last.
     if (left === null && right === null) return 0
@@ -185,6 +222,8 @@ function sortValue(
   row: Row,
   column: Exclude<SortColumn, 'coin'>,
   exchanges: ExchangeName[],
+  view: View,
+  minimum: number,
 ): number | null {
   switch (column) {
     case 'openInterest':
@@ -192,24 +231,32 @@ function sortValue(
     case 'hyperliquid':
       return row.hyperliquid
     case 'biggestGap': {
-      const biggest = findBiggestGap(row, exchanges)
+      const biggest = findBiggestGap(row, exchanges, minimum)
       return biggest ? Math.abs(biggest.gap) : null
     }
     case 'typicalDay':
-      return findTypicalDay(row, exchanges)?.typicalGap ?? null
-    default:
-      return row.quotes[column]?.gap ?? null
+      return findTypicalDay(row, exchanges, minimum)?.typicalGap ?? null
+    default: {
+      const quote = row.quotes[column]
+      // Dimmed cells go last, like missing values.
+      if (!quote || !isBigEnough(quote.openInterestUsd, minimum)) return null
+      return view === OPEN_INTEREST
+        ? (quote.openInterestUsd ?? null)
+        : quote.gap
+    }
   }
 }
 
 export function findBiggestGap(
   row: Row,
   exchanges: ExchangeName[],
+  minimum: number,
 ): BiggestGap | null {
   let biggest: BiggestGap | null = null
   for (const exchange of exchanges) {
     const quote = row.quotes[exchange]
-    if (quote && Math.abs(quote.gap) > Math.abs(biggest?.gap ?? 0)) {
+    if (!quote || !isBigEnough(quote.openInterestUsd, minimum)) continue
+    if (Math.abs(quote.gap) > Math.abs(biggest?.gap ?? 0)) {
       biggest = { ...quote, exchange }
     }
   }
@@ -220,11 +267,13 @@ export function findBiggestGap(
 export function findTypicalDay(
   row: Row,
   exchanges: ExchangeName[],
+  minimum: number,
 ): TypicalDay | null {
   let best: TypicalDay | null = null
   for (const exchange of exchanges) {
     const quote = row.quotes[exchange]
     if (quote?.typicalGap === undefined) continue
+    if (!isBigEnough(quote.openInterestUsd, minimum)) continue
     if (best === null || quote.typicalGap > best.typicalGap) {
       best = { ...quote, typicalGap: quote.typicalGap, exchange }
     }

@@ -21,6 +21,8 @@ type bybitResponse struct {
 			Symbol      string `json:"symbol"`
 			FundingRate string `json:"fundingRate"`
 			Hours       string `json:"fundingIntervalHour"`
+			// OpenInterest is in dollars and counts one side.
+			OpenInterest string `json:"singleOpenInterestValue"`
 		} `json:"list"`
 	} `json:"result"`
 }
@@ -62,6 +64,7 @@ func parseBybit(data []byte) ([]Market, error) {
 			continue
 		}
 		market.Contract = r.Symbol
+		market.OpenInterestUSD = numberOrZero(r.OpenInterest)
 		markets = append(markets, market)
 	}
 	return markets, nil

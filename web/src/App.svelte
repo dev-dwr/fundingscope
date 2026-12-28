@@ -8,6 +8,7 @@
     LIVE,
     loadHistory,
     loadSnapshot,
+    OPEN_INTEREST,
     searchRows,
     VIEWS,
     type History,
@@ -39,7 +40,8 @@
   let favoritesOnly = $state(false)
   let minOpenInterest = $state(loadMinOpenInterest())
 
-  const isLive = $derived(view === LIVE)
+  // The open interest view uses the live data too.
+  const isLive = $derived(view.period === null)
   const exchanges = $derived((isLive ? snapshot : history)?.exchanges ?? [])
   const allRows = $derived(
     isLive
@@ -49,9 +51,11 @@
   const showTable = $derived(isLive ? snapshot !== null : allRows.length > 0)
 
   const rows = $derived(
-    filterByOpenInterest(searchRows(allRows, search), minOpenInterest).filter(
-      (row) => !favoritesOnly || favorites.has(row.coin),
-    ),
+    filterByOpenInterest(
+      searchRows(allRows, search),
+      exchanges,
+      minOpenInterest,
+    ).filter((row) => !favoritesOnly || favorites.has(row.coin)),
   )
 
   async function refresh() {
@@ -69,7 +73,12 @@
     view = next
     history = null // never show old numbers under the new label
     historyFailed = false
-    if (next.days === null && sort.column === 'typicalDay') {
+    const { column } = sort
+    const missing =
+      (next.days === null && column === 'typicalDay') ||
+      (next === OPEN_INTEREST &&
+        (column === 'hyperliquid' || column === 'biggestGap'))
+    if (missing) {
       sort = { column: 'openInterest', descending: true } // no such column here
     }
   }
@@ -125,7 +134,10 @@
   <header>
     <h1>Fundingscope</h1>
     <p>
-      {view.about} The small number is the gap against Hyperliquid.
+      {view.about}
+      {#if view !== OPEN_INTEREST}
+        The small number is the gap against Hyperliquid.
+      {/if}
       {#if isLive && snapshot}
         Updated at {new Date(snapshot.updatedAt).toLocaleTimeString()}.
       {/if}
@@ -152,7 +164,7 @@
         bind:value={search}
       />
       <select
-        aria-label="Minimum Hyperliquid open interest"
+        aria-label="Minimum open interest on both sides"
         bind:value={minOpenInterest}
         onchange={() => saveMinOpenInterest(minOpenInterest)}
       >
@@ -187,6 +199,7 @@
       {rows}
       {exchanges}
       {view}
+      {minOpenInterest}
       bind:sort
       {favorites}
       onToggleFavorite={toggleFavorite}
@@ -200,6 +213,13 @@
     </p>
   {:else if !isLive && !historyFailed}
     <p>Loading past funding...</p>
+  {/if}
+
+  {#if showTable && minOpenInterest > 0}
+    <p class="note">
+      Dimmed cells are below the minimum open interest, or their open interest
+      is unknown. They don’t count in the biggest gap or the typical day.
+    </p>
   {/if}
 
   {#if history && showTable}

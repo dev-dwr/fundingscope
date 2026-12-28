@@ -5,10 +5,10 @@ import "testing"
 func TestParseBybit(t *testing.T) {
 	// Arrange
 	data := []byte(`{"retCode": 0, "result": {"list": [
-		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8"},
+		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8", "singleOpenInterestValue": "9000000.5"},
 		{"symbol": "BTCUSDT-26MAR27", "fundingRate": "", "fundingIntervalHour": ""}
 	]}}`)
-	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, OpenInterestUSD: 9000000.5}
 
 	// Act
 	got, err := parseBybit(data)
@@ -28,4 +28,18 @@ func TestParseBybit_ErrorCode(t *testing.T) {
 	if err == nil {
 		t.Error("expected an error, got nil")
 	}
+}
+
+func TestParseBybit_NoOpenInterest(t *testing.T) {
+	// Arrange
+	data := []byte(`{"retCode": 0, "result": {"list": [
+		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8", "singleOpenInterestValue": ""}
+	]}}`)
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001}
+
+	// Act
+	got, err := parseBybit(data)
+
+	// Assert
+	checkOneMarket(t, got, err, want)
 }

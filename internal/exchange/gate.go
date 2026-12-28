@@ -18,10 +18,13 @@ const (
 )
 
 type gateContract struct {
-	Symbol          string `json:"name"`
-	FundingRate     string `json:"funding_rate"`
-	IntervalSeconds int    `json:"funding_interval"`
-	InDelisting     bool   `json:"in_delisting"`
+	Symbol          string  `json:"name"`
+	FundingRate     string  `json:"funding_rate"`
+	IntervalSeconds int     `json:"funding_interval"`
+	InDelisting     bool    `json:"in_delisting"`
+	PositionSize    float64 `json:"position_size"`     // in contracts, one side
+	ContractSize    string  `json:"quanto_multiplier"` // coins in one contract
+	MarkPrice       string  `json:"mark_price"`
 }
 
 // FetchGate returns the current USDT markets from Gate.
@@ -51,6 +54,7 @@ func parseGate(data []byte) ([]Market, error) {
 			continue
 		}
 		market.Contract = c.Symbol
+		market.OpenInterestUSD = c.PositionSize * numberOrZero(c.ContractSize) * numberOrZero(c.MarkPrice)
 		markets = append(markets, market)
 	}
 	return markets, nil

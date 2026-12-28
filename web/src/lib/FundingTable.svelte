@@ -6,6 +6,8 @@
     formatRate,
     formatUsd,
     gapDirection,
+    isBigEnough,
+    OPEN_INTEREST,
     sortRows,
     TYPICAL_DAY_DIGITS,
     type ExchangeName,
@@ -20,6 +22,7 @@
     rows: Row[]
     exchanges: ExchangeName[]
     view: View
+    minOpenInterest: number
     sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
@@ -29,12 +32,19 @@
     rows,
     exchanges,
     view,
+    minOpenInterest,
     sort = $bindable(),
     favorites,
     onToggleFavorite,
   }: Props = $props()
 
-  const sortedRows = $derived(sortRows(rows, sort, exchanges))
+  const showsRates = $derived(view !== OPEN_INTEREST)
+  const sortedRows = $derived(
+    sortRows(rows, sort, exchanges, view, minOpenInterest),
+  )
+  const columnCount = $derived(
+    exchanges.length + (showsRates ? 4 : 2) + (view.days === null ? 0 : 1),
+  )
 
   function sortBy(column: SortColumn) {
     if (sort.column === column) {
@@ -68,17 +78,31 @@
   {/if}
 {/snippet}
 
+{#snippet dollars(value: number | null | undefined)}
+  {#if value != null}
+    {formatUsd(value)}
+  {:else}
+    <span class="missing">-</span>
+  {/if}
+{/snippet}
+
 <div class="scroll">
   <table>
     <thead>
       <tr>
         {@render header('coin', 'Market')}
-        {@render header('openInterest', 'HL open interest')}
-        {@render header('hyperliquid', 'Hyperliquid')}
+        {#if showsRates}
+          {@render header('openInterest', 'HL open interest')}
+          {@render header('hyperliquid', 'Hyperliquid')}
+        {:else}
+          {@render header('openInterest', 'Hyperliquid')}
+        {/if}
         {#each exchanges as exchange (exchange)}
           {@render header(exchange, exchange)}
         {/each}
-        {@render header('biggestGap', 'Biggest gap')}
+        {#if showsRates}
+          {@render header('biggestGap', 'Biggest gap')}
+        {/if}
         {#if view.days !== null}
           {@render header('typicalDay', 'Typical day, long HL')}
         {/if}
@@ -87,7 +111,6 @@
     <tbody>
       {#each sortedRows as row (row.coin)}
         {@const isFavorite = favorites.has(row.coin)}
-        {@const biggest = findBiggestGap(row, exchanges)}
         <tr>
           <th scope="row">
             <button
@@ -102,25 +125,25 @@
             </button>
             {row.coin}
           </th>
-          <td>
-            {#if row.openInterestUsd !== null}
-              {formatUsd(row.openInterestUsd)}
-            {:else}
-              <span class="missing">-</span>
-            {/if}
-          </td>
-          <td>
-            {formatRate(row.hyperliquid, view.digits)}
-            {#if view.days !== null && row.days !== undefined && row.days < view.days}
-              <span class="days">
-                {row.days} {row.days === 1 ? 'day' : 'days'}
-              </span>
-            {/if}
-          </td>
+          <td>{@render dollars(row.openInterestUsd)}</td>
+          {#if showsRates}
+            <td>
+              {formatRate(row.hyperliquid, view.digits)}
+              {#if view.days !== null && row.days !== undefined && row.days < view.days}
+                <span class="days">
+                  {row.days} {row.days === 1 ? 'day' : 'days'}
+                </span>
+              {/if}
+            </td>
+          {/if}
           {#each exchanges as exchange (exchange)}
             {@const quote = row.quotes[exchange]}
-            <td>
-              {#if quote}
+            <td
+              class:dimmed={!isBigEnough(quote?.openInterestUsd, minOpenInterest)}
+            >
+              {#if !showsRates}
+                {@render dollars(quote?.openInterestUsd)}
+              {:else if quote}
                 {formatRate(quote.rate, view.digits)}
                 <span class="gap {gapDirection(quote.gap, view.digits)}">
                   {formatGap(quote.gap, view.digits)}
@@ -131,19 +154,22 @@
               {/if}
             </td>
           {/each}
-          <td>
-            {#if biggest}
-              <span class={gapDirection(biggest.gap, view.digits)}>
-                {formatGap(biggest.gap, view.digits)}
-              </span>
-              <span class="exchange">{biggest.exchange}</span>
-              {@render positiveDays(biggest)}
-            {:else}
-              <span class="missing">-</span>
-            {/if}
-          </td>
+          {#if showsRates}
+            {@const biggest = findBiggestGap(row, exchanges, minOpenInterest)}
+            <td>
+              {#if biggest}
+                <span class={gapDirection(biggest.gap, view.digits)}>
+                  {formatGap(biggest.gap, view.digits)}
+                </span>
+                <span class="exchange">{biggest.exchange}</span>
+                {@render positiveDays(biggest)}
+              {:else}
+                <span class="missing">-</span>
+              {/if}
+            </td>
+          {/if}
           {#if view.days !== null}
-            {@const typical = findTypicalDay(row, exchanges)}
+            {@const typical = findTypicalDay(row, exchanges, minOpenInterest)}
             <td>
               {#if typical}
                 <span class={gapDirection(typical.typicalGap, TYPICAL_DAY_DIGITS)}>
@@ -159,12 +185,7 @@
         </tr>
       {:else}
         <tr>
-          <td
-            class="empty"
-            colspan={exchanges.length + (view.days === null ? 4 : 5)}
-          >
-            No coins found.
-          </td>
+          <td class="empty" colspan={columnCount}>No coins found.</td>
         </tr>
       {/each}
     </tbody>
@@ -211,6 +232,7 @@
   th:first-child {
     position: sticky;
     left: 0;
+    z-index: 1; /* above dimmed cells */
     background: var(--panel);
     text-align: left;
   }
@@ -270,6 +292,10 @@
   .days,
   .exchange {
     color: var(--muted);
+  }
+
+  .dimmed {
+    opacity: 0.4;
   }
 
   .empty {

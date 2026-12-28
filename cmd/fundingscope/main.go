@@ -23,16 +23,19 @@ const (
 	databasePath     = "data/funding.db"
 	refreshInterval  = 30 * time.Second
 	historyInterval  = time.Hour
+	binanceInterval  = 5 * time.Minute // open interest
 	shutdownTimeout  = 5 * time.Second
 	newestFirstPause = 300 * time.Millisecond
 )
 
 // Live rates.
 var (
+	binance = exchange.NewBinance()
+
 	hyperliquid = collector.Source{Name: "Hyperliquid", Fetch: exchange.FetchHyperliquid}
 
 	others = []collector.Source{
-		{Name: "Binance", Fetch: exchange.FetchBinance},
+		{Name: "Binance", Fetch: binance.Fetch},
 		{Name: "Bybit", Fetch: exchange.FetchBybit},
 		{Name: "OKX", Fetch: exchange.FetchOKX},
 		{Name: "Bitget", Fetch: exchange.FetchBitget},
@@ -53,7 +56,7 @@ var (
 	otherHistory = []history.Source{
 		{
 			Name:     "Binance",
-			Markets:  exchange.FetchBinance,
+			Markets:  binance.Fetch,
 			Payments: exchange.FetchBinancePayments,
 			PageSize: exchange.BinancePageSize,
 			Pause:    time.Second,
@@ -108,6 +111,7 @@ func run() error {
 
 	cache := collector.NewCache(hyperliquid, others)
 	go cache.Run(ctx, refreshInterval)
+	go binance.RunOpenInterest(ctx, binanceInterval)
 
 	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory)
 	go syncer.Run(ctx, historyInterval)

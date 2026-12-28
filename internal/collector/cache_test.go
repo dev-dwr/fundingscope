@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -50,6 +51,43 @@ func TestCache_KeepsOldRatesWhenHyperliquidFails(t *testing.T) {
 	}
 	if got := len(cache.Snapshot().Rows); got != 1 {
 		t.Errorf("got %d rows, want the 1 old row", got)
+	}
+}
+
+func TestCache_PassesOnOpenInterest(t *testing.T) {
+	// Arrange
+	binance := Source{Name: "Binance", Fetch: func(context.Context) ([]exchange.Market, error) {
+		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, OpenInterestUSD: 9000000}}, nil
+	}}
+	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance})
+	want := Quote{Rate: 0.75, Gap: 0.5, OpenInterestUSD: 9000000}
+
+	// Act
+	err := cache.Refresh(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := cache.Snapshot().Rows[0].Quotes["Binance"]; got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestQuote_LeavesOutUnknownOpenInterest(t *testing.T) {
+	// Arrange
+	quote := Quote{Rate: 0.75, Gap: 0.5}
+	want := `{"rate":0.75,"gap":0.5}`
+
+	// Act
+	got, err := json.Marshal(quote)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 

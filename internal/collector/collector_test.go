@@ -24,7 +24,7 @@ func TestCollect_OneSourceFails(t *testing.T) {
 	if len(got[0]) != 0 {
 		t.Errorf("broken source: got %v, want no rates", got[0])
 	}
-	if got[1]["BTC"] != 0.00001 {
+	if got[1]["BTC"].HourlyRate != 0.00001 {
 		t.Errorf("working source: got %v, want BTC at 0.00001", got[1])
 	}
 }

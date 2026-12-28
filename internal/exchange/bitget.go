@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const bitgetURL = "https://api.bitget.com/api/v2/mix/market/current-fund-rate?productType=usdt-futures"
+const (
+	bitgetURL        = "https://api.bitget.com/api/v2/mix/market/current-fund-rate?productType=usdt-futures"
+	bitgetTickersURL = "https://api.bitget.com/api/v2/mix/market/tickers?productType=usdt-futures"
+)
 
 type bitgetResponse struct {
 	Code    string `json:"code"`
@@ -23,16 +26,27 @@ type bitgetResponse struct {
 	} `json:"data"`
 }
 
+type bitgetTickersResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"msg"`
+	Data    []struct {
+		Symbol    string `json:"symbol"`
+		Holding   string `json:"holdingAmount"` // in coins, longs plus shorts
+		MarkPrice string `json:"markPrice"`
+	} `json:"data"`
+}
+
 // FetchBitget returns the current USDT markets from Bitget.
 func FetchBitget(ctx context.Context) ([]Market, error) {
+	openInterest := startOpenInterest(ctx, bitgetTickersURL, parseBitgetOpenInterest)
 	data, err := get(ctx, bitgetURL)
 	if err != nil {
 		return nil, fmt.Errorf("fetch bitget: %w", err)
 	}
-	return parseBitget(data)
+	return parseBitget(data, <-openInterest)
 }
 
-func parseBitget(data []byte) ([]Market, error) {
+func parseBitget(data []byte, openInterest map[string]float64) ([]Market, error) {
 	var resp bitgetResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return nil, fmt.Errorf("parse bitget: %w", err)
@@ -58,9 +72,28 @@ func parseBitget(data []byte) ([]Market, error) {
 			continue
 		}
 		market.Contract = r.Symbol
+		market.OpenInterestUSD = openInterest[r.Symbol]
 		markets = append(markets, market)
 	}
 	return markets, nil
+}
+
+// parseBitgetOpenInterest returns the open interest in dollars by contract.
+func parseBitgetOpenInterest(data []byte) (map[string]float64, error) {
+	var resp bitgetTickersResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("parse bitget open interest: %w", err)
+	}
+	if resp.Code != "00000" {
+		return nil, fmt.Errorf("bitget open interest error %s: %s", resp.Code, resp.Message)
+	}
+
+	openInterest := make(map[string]float64)
+	for _, item := range resp.Data {
+		// Bitget adds longs and shorts together, so half of it is one side.
+		openInterest[item.Symbol] = numberOrZero(item.Holding) * numberOrZero(item.MarkPrice) / 2
+	}
+	return openInterest, nil
 }
 
 const bitgetPaymentsURL = "https://api.bitget.com/api/v2/mix/market/history-fund-rate"

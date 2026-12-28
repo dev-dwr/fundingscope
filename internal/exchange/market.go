@@ -14,7 +14,7 @@ type Market struct {
 	Symbol          string  // base coin, for example BTC or PEPE
 	Contract        string  // the exchange's own name, for example 1000PEPEUSDT
 	HourlyRate      float64 // fraction: 0.0001 means 0.01%
-	OpenInterestUSD float64 // only set for Hyperliquid
+	OpenInterestUSD float64 // one side only, 0 means unknown
 }
 
 // Payment is one funding payment that really happened.

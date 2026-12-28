@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	okxURL = "https://www.okx.com/api/v5/public/funding-rate?instId=ANY"
+	okxURL             = "https://www.okx.com/api/v5/public/funding-rate?instId=ANY"
+	okxOpenInterestURL = "https://www.okx.com/api/v5/public/open-interest?instType=SWAP"
 
 	millisecondsPerHour = 60 * 60 * 1000
 )
@@ -28,16 +29,26 @@ type okxResponse struct {
 	} `json:"data"`
 }
 
+type okxOpenInterestResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"msg"`
+	Data    []struct {
+		Symbol       string `json:"instId"`
+		OpenInterest string `json:"oiUsd"` // one side
+	} `json:"data"`
+}
+
 // FetchOKX returns the current USDT markets from OKX.
 func FetchOKX(ctx context.Context) ([]Market, error) {
+	openInterest := startOpenInterest(ctx, okxOpenInterestURL, parseOKXOpenInterest)
 	data, err := get(ctx, okxURL)
 	if err != nil {
 		return nil, fmt.Errorf("fetch okx: %w", err)
 	}
-	return parseOKX(data)
+	return parseOKX(data, <-openInterest)
 }
 
-func parseOKX(data []byte) ([]Market, error) {
+func parseOKX(data []byte, openInterest map[string]float64) ([]Market, error) {
 	var resp okxResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return nil, fmt.Errorf("parse okx: %w", err)
@@ -64,9 +75,27 @@ func parseOKX(data []byte) ([]Market, error) {
 			continue
 		}
 		market.Contract = r.Symbol
+		market.OpenInterestUSD = openInterest[r.Symbol]
 		markets = append(markets, market)
 	}
 	return markets, nil
+}
+
+// parseOKXOpenInterest returns the open interest in dollars by contract.
+func parseOKXOpenInterest(data []byte) (map[string]float64, error) {
+	var resp okxOpenInterestResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("parse okx open interest: %w", err)
+	}
+	if resp.Code != "0" {
+		return nil, fmt.Errorf("okx open interest error %s: %s", resp.Code, resp.Message)
+	}
+
+	openInterest := make(map[string]float64)
+	for _, item := range resp.Data {
+		openInterest[item.Symbol] = numberOrZero(item.OpenInterest)
+	}
+	return openInterest, nil
 }
 
 // okxHours works out the funding interval from two payment times in
