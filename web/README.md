@@ -43,7 +43,7 @@ The Go program contains the files from `dist`. After a change, run `npm run buil
 
 | File | What it does |
 |---|---|
-| `src/App.svelte` | The page: views, search, filters and notes |
+| `src/App.svelte` | The page: views, search and filters |
 | `src/lib/FundingTable.svelte` | The table with sorting and stars |
 | `src/lib/funding.ts` | Loads the data, sorts it and formats numbers |
 | `src/lib/fees.ts` | The fees of each exchange and the days to earn them back |

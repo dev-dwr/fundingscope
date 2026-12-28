@@ -331,26 +331,6 @@ export function gapDirection(
   return 'same'
 }
 
-const utcDay = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeZone: 'UTC',
-})
-
-const utcTime = new Intl.DateTimeFormat('en-GB', {
-  timeStyle: 'short',
-  timeZone: 'UTC',
-})
-
-export function formatDates(history: History): string {
-  const from = new Date(history.from)
-  const to = new Date(history.to)
-  if (history.period === '8h') {
-    return `${utcDay.format(from)}, ${utcTime.format(from)} to ${utcTime.format(to)} UTC`
-  }
-  const lastMoment = to.getTime() - 1
-  return `${utcDay.formatRange(from, lastMoment)} UTC`
-}
-
 // The API sends fractions, so 0.0000125 becomes 0.00125%.
 function toPercent(fraction: number, digits: number): number {
   const rounded = Number((fraction * 100).toFixed(digits))

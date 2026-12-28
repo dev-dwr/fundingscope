@@ -5,7 +5,6 @@
   import {
     addOpenInterest,
     filterByOpenInterest,
-    formatDates,
     LIVE,
     loadHistory,
     loadSnapshot,
@@ -228,38 +227,6 @@
   {:else if !isLive && !historyFailed}
     <p>Loading past funding...</p>
   {/if}
-
-  {#if showTable && minOpenInterest > 0}
-    <p class="note">
-      Dimmed cells are below the minimum open interest, or their open interest
-      is unknown. They don’t count in the biggest gap or the best trade.
-    </p>
-  {/if}
-
-  {#if history && showTable}
-    <p class="note">
-      {formatDates(history)}. These are payments that were really made. A
-      positive gap means that long Hyperliquid and short the other exchange
-      earned funding. Fees are not included.
-      {#if view.days !== null}
-        “5/7 days” means the gap was positive on 5 of the 7 days that both
-        exchanges have. The gap uses only those shared days, so it can differ
-        from the two totals. “Best trade” shows the exchange with
-        the typical daily gap furthest from zero, the direction that earned
-        funding, and the days with a gap on that side.
-      {/if}
-    </p>
-    {#if view.days !== null}
-      <p class="note">
-        The fees under “Best trade” are for all four orders: opening and closing
-        on both exchanges. “Maker in, taker out” means opening with maker orders
-        and closing with taker orders. They are standard fees without discounts,
-        and they can change. Price differences and slippage are not included.
-        The days to earn back are the fees divided by the typical daily profit,
-        rounded up. They do not depend on leverage.
-      </p>
-    {/if}
-  {/if}
 </main>
 
 <style>
@@ -339,10 +306,5 @@
 
   .warning {
     color: var(--warning);
-  }
-
-  .note {
-    color: var(--muted);
-    font-size: 0.9rem;
   }
 </style>
