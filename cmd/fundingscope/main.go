@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
@@ -19,7 +20,7 @@ import (
 )
 
 const (
-	address          = "localhost:8080"
+	defaultAddress   = "localhost:8080"
 	databasePath     = "data/funding.db"
 	refreshInterval  = 30 * time.Second
 	historyInterval  = time.Hour
@@ -95,6 +96,9 @@ func main() {
 }
 
 func run() error {
+	address := flag.String("addr", defaultAddress, "address to listen on, \":8080\" means port 8080 on all networks")
+	flag.Parse()
+
 	page, err := web.Files()
 	if err != nil {
 		return err
@@ -119,7 +123,7 @@ func run() error {
 	past := history.NewReader(db, hyperliquidHistory, otherHistory)
 
 	srv := &http.Server{
-		Addr:              address,
+		Addr:              *address,
 		Handler:           server.New(cache, past, page),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -127,7 +131,7 @@ func run() error {
 	go func() {
 		serverErr <- srv.ListenAndServe()
 	}()
-	log.Printf("starting on http://%s", address)
+	log.Printf("listening on %s", *address)
 
 	select {
 	case err := <-serverErr:

@@ -43,3 +43,11 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+  # Only checks that the image builds. It is not published.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the Docker image
+        run: docker build -t fundingscope .

@@ -38,6 +38,36 @@ To build a single program file that you can copy and run without Go or Node.js:
 go build ./cmd/fundingscope
 ```
 
+The program listens on `localhost:8080`, so only your own computer can reach it. Use `-addr` to change that, for example `-addr localhost:9000`.
+
+## Run with Docker
+
+With [Docker](https://docs.docker.com/get-started/get-docker/) you don't need Go or Node.js. Build the image once:
+
+```
+git clone https://github.com/dev-dwr/fundingscope.git
+cd fundingscope
+docker build -t fundingscope .
+```
+
+Then start it:
+
+```
+docker run -d --name fundingscope -p 127.0.0.1:8080:8080 -v fundingscope-data:/app/data fundingscope
+```
+
+Open http://localhost:8080. The `127.0.0.1` in the command means that only your own computer can open the page.
+
+The payments are saved in the volume `fundingscope-data`. They stay there when you stop, restart or remove the container. This is not the `data` folder of the project, so the first start loads the last 90 days again.
+
+```
+docker logs fundingscope
+docker stop fundingscope
+docker start fundingscope
+```
+
+To update, get the new code, build the image again, remove the old container with `docker rm -f fundingscope`, and use the same `docker run` command. The backtest is not in the image.
+
 ## How to read the page
 
 - **Live:** the current rate per hour. Exchanges pay every 1, 4 or 8 hours, so each rate is first changed to an hourly rate. That makes them easy to compare. It can still change before it is paid.
@@ -205,7 +235,8 @@ The tests use sample data, so they don't call any exchange.
 - [x] History of real funding payments
 - [x] Paid funding for 8 hours, day, week, month and 3 months
 - [x] Open interest for the other exchanges
-- [ ] Docker image and ready program files
+- [x] Dockerfile to build and run it with Docker
+- [ ] Published Docker image and ready program files
 
 ## Note
 
