@@ -27,12 +27,51 @@ func TestSave_SkipsDuplicates(t *testing.T) {
 	}
 
 	// Assert
-	totals, err := store.Totals(ctx, time.Time{})
+	totals, err := store.DailyTotals(ctx, time.Time{}, tuesday)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(totals) != 1 || totals[0].Rate != 0.25 {
 		t.Errorf("got %+v, want one total of 0.25", totals)
+	}
+}
+
+func TestFirstPaidAt(t *testing.T) {
+	// Arrange: the oldest payment of all is on another exchange.
+	ctx := context.Background()
+	store := openTestStore(t)
+	saveBTC(t, store, tuesday, 0.5)
+	saveBTC(t, store, monday, 0.25)
+	older := Payment{Exchange: "Bybit", Coin: "BTC", PaidAt: monday.Add(-time.Hour), Rate: 0.25}
+	if err := store.Save(ctx, []Payment{older}); err != nil {
+		t.Fatalf("save test payment: %v", err)
+	}
+
+	// Act
+	got, err := store.FirstPaidAt(ctx, "Binance")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Equal(monday) {
+		t.Errorf("got %v, want %v", got, monday)
+	}
+}
+
+func TestFirstPaidAt_NothingSaved(t *testing.T) {
+	// Arrange
+	store := openTestStore(t)
+
+	// Act
+	got, err := store.FirstPaidAt(context.Background(), "Binance")
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.IsZero() {
+		t.Errorf("got %v, want the zero time", got)
 	}
 }
 
@@ -71,7 +110,7 @@ func TestLatestPaidAt_NothingSaved(t *testing.T) {
 	}
 }
 
-func TestTotals_OnlyCountsNewerPayments(t *testing.T) {
+func TestDailyTotals_OnlyCountsNewerPayments(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	store := openTestStore(t)
@@ -79,7 +118,7 @@ func TestTotals_OnlyCountsNewerPayments(t *testing.T) {
 	saveBTC(t, store, tuesday, 0.5)
 
 	// Act
-	got, err := store.Totals(ctx, monday)
+	got, err := store.DailyTotals(ctx, monday, tuesday)
 
 	// Assert
 	if err != nil {
@@ -135,7 +174,7 @@ func TestOpenReadOnly_ReadsButDoesNotSave(t *testing.T) {
 	if saveErr == nil {
 		t.Error("saving worked, want an error")
 	}
-	totals, err := store.Totals(ctx, time.Time{})
+	totals, err := store.DailyTotals(ctx, time.Time{}, tuesday)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

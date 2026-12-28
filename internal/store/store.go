@@ -30,14 +30,6 @@ type Payment struct {
 	Rate     float64 // fraction for the whole payment, not per hour
 }
 
-// Total is the sum of all payments for one coin on one exchange.
-type Total struct {
-	Exchange    string
-	Coin        string
-	Rate        float64
-	FirstPaidAt time.Time // shows how much history the total covers
-}
-
 // DailyTotal is the sum of one day's payments for one coin on one exchange.
 type DailyTotal struct {
 	Exchange string
@@ -129,6 +121,22 @@ func (s *Store) Save(ctx context.Context, payments []Payment) error {
 	return nil
 }
 
+// FirstPaidAt returns the time of the oldest saved payment of an exchange.
+// It returns the zero time if there is none.
+func (s *Store) FirstPaidAt(ctx context.Context, exchange string) (time.Time, error) {
+	var first sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT MIN(paid_at) FROM payments
+		WHERE exchange = ?`, exchange).Scan(&first)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("find first %s payment: %w", exchange, err)
+	}
+	if !first.Valid {
+		return time.Time{}, nil
+	}
+	return time.Unix(first.Int64, 0), nil
+}
+
 // LatestPaidAt returns the time of the newest saved payment.
 // It returns the zero time if there is none.
 func (s *Store) LatestPaidAt(ctx context.Context, exchange, coin string) (time.Time, error) {
@@ -143,34 +151,6 @@ func (s *Store) LatestPaidAt(ctx context.Context, exchange, coin string) (time.T
 		return time.Time{}, nil
 	}
 	return time.Unix(latest.Int64, 0), nil
-}
-
-// Totals adds up all payments made after the given time, for each coin on
-// each exchange.
-func (s *Store) Totals(ctx context.Context, after time.Time) ([]Total, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT exchange, coin, SUM(rate), MIN(paid_at) FROM payments
-		WHERE paid_at > ?
-		GROUP BY exchange, coin`, after.Unix())
-	if err != nil {
-		return nil, fmt.Errorf("add up payments: %w", err)
-	}
-	defer rows.Close()
-
-	var totals []Total
-	for rows.Next() {
-		var total Total
-		var firstPaidAt int64
-		if err := rows.Scan(&total.Exchange, &total.Coin, &total.Rate, &firstPaidAt); err != nil {
-			return nil, fmt.Errorf("read payment total: %w", err)
-		}
-		total.FirstPaidAt = time.Unix(firstPaidAt, 0)
-		totals = append(totals, total)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read payment totals: %w", err)
-	}
-	return totals, nil
 }
 
 // DailyTotals adds up the payments of each UTC day, for each coin on each

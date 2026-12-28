@@ -191,11 +191,22 @@ func openTestStore(t *testing.T) *store.Store {
 	return db
 }
 
-func allTotals(t *testing.T, db *store.Store) []store.Total {
+// allTotals returns one total for each coin on each exchange. It adds up the
+// days, because the test payments can be on both sides of midnight.
+func allTotals(t *testing.T, db *store.Store) []store.DailyTotal {
 	t.Helper()
-	totals, err := db.Totals(context.Background(), time.Time{})
+	days, err := db.DailyTotals(context.Background(), time.Time{}, time.Now())
 	if err != nil {
 		t.Fatalf("load totals: %v", err)
+	}
+	var totals []store.DailyTotal
+	for _, day := range days { // sorted by exchange and coin
+		last := len(totals) - 1
+		if last >= 0 && totals[last].Exchange == day.Exchange && totals[last].Coin == day.Coin {
+			totals[last].Rate += day.Rate
+		} else {
+			totals = append(totals, day)
+		}
 	}
 	return totals
 }

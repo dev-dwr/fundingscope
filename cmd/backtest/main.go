@@ -78,15 +78,12 @@ func run() error {
 // firstPayment returns the time of the oldest saved Hyperliquid payment, or
 // now if there is none.
 func firstPayment(ctx context.Context, db *store.Store, now time.Time) (time.Time, error) {
-	totals, err := db.Totals(ctx, time.Time{})
+	first, err := db.FirstPaidAt(ctx, hyperliquid)
 	if err != nil {
 		return time.Time{}, err
 	}
-	first := now
-	for _, total := range totals {
-		if total.Exchange == hyperliquid && total.FirstPaidAt.Before(first) {
-			first = total.FirstPaidAt
-		}
+	if first.IsZero() || first.After(now) {
+		return now, nil
 	}
 	return first, nil
 }

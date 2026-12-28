@@ -61,7 +61,7 @@
 </script>
 
 {#snippet header(column: SortColumn, label: string)}
-  {@const direction = sortDirection(column)}
+  {const direction = $derived(sortDirection(column))}
   <th scope="col" aria-sort={direction}>
     <button type="button" class="sort" onclick={() => sortBy(column)}>
       {label}
@@ -110,13 +110,12 @@
     </thead>
     <tbody>
       {#each sortedRows as row (row.coin)}
-        {@const isFavorite = favorites.has(row.coin)}
+        {const isFavorite = $derived(favorites.has(row.coin))}
         <tr>
           <th scope="row">
             <button
               type="button"
-              class="star"
-              class:active={isFavorite}
+              class={['star', { active: isFavorite }]}
               aria-pressed={isFavorite}
               aria-label={`Favorite ${row.coin}`}
               onclick={() => onToggleFavorite(row.coin)}
@@ -137,9 +136,11 @@
             </td>
           {/if}
           {#each exchanges as exchange (exchange)}
-            {@const quote = row.quotes[exchange]}
+            {const quote = $derived(row.quotes[exchange])}
             <td
-              class:dimmed={!isBigEnough(quote?.openInterestUsd, minOpenInterest)}
+              class={{
+                dimmed: !isBigEnough(quote?.openInterestUsd, minOpenInterest),
+              }}
             >
               {#if !showsRates}
                 {@render dollars(quote?.openInterestUsd)}
@@ -155,7 +156,7 @@
             </td>
           {/each}
           {#if showsRates}
-            {@const biggest = findBiggestGap(row, exchanges, minOpenInterest)}
+            {const biggest = $derived(findBiggestGap(row, exchanges, minOpenInterest))}
             <td>
               {#if biggest}
                 <span class={gapDirection(biggest.gap, view.digits)}>
@@ -169,7 +170,7 @@
             </td>
           {/if}
           {#if view.days !== null}
-            {@const best = findBestTrade(row, exchanges, minOpenInterest)}
+            {const best = $derived(findBestTrade(row, exchanges, minOpenInterest))}
             <td>
               {#if best}
                 {formatRate(best.profit, BEST_TRADE_DIGITS)}
