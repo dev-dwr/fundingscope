@@ -89,7 +89,7 @@ func (r *Reader) Summary(ctx context.Context, period Period) (Summary, error) {
 	}
 
 	now := time.Now()
-	from, to := timeRange(period, now)
+	from, to := TimeRange(period, now)
 	totals, err := r.store.DailyTotals(ctx, from, to)
 	if err != nil {
 		return Summary{}, fmt.Errorf("load %s history: %w", period, err)

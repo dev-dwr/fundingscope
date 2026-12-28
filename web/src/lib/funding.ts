@@ -1,3 +1,5 @@
+import type { Prices } from './simulation'
+
 export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 
 export type Quote = {
@@ -56,6 +58,20 @@ export type BestTrade = {
   profit: number // on a typical day, always above zero
   profitDays?: number // days with a gap on the side of this trade
   days?: number
+  funding: number // earned in the whole period, can be negative
+}
+
+// The trade in the simulation panel. It does not change while the panel is
+// open.
+export type SimulatedTrade = {
+  coin: string
+  exchange: ExchangeName
+  longHyperliquid: boolean
+  funding: number // earned in the whole period, can be negative
+  fundingDays: number
+  period: Period
+  periodDays: number
+  from: string // start of the period
 }
 
 // Smaller gaps are only rounding errors. The server uses the same limit.
@@ -72,6 +88,15 @@ export function loadHistory(
   signal: AbortSignal,
 ): Promise<History> {
   return loadJson(`/api/history?period=${period}`, signal)
+}
+
+export function loadPrices(
+  coin: string,
+  period: Period,
+  signal: AbortSignal,
+): Promise<Prices> {
+  const query = new URLSearchParams({ coin, period })
+  return loadJson(`/api/prices?${query}`, signal)
 }
 
 async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -312,6 +337,7 @@ export function findBestTrade(
       profit,
       profitDays: longHyperliquid ? quote.positiveDays : quote.negativeDays,
       days: quote.days,
+      funding: longHyperliquid ? quote.gap : -quote.gap,
     }
   }
   return best

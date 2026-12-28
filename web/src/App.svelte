@@ -11,8 +11,10 @@
     OPEN_INTEREST,
     searchRows,
     VIEWS,
+    type BestTrade,
     type History,
     type Period,
+    type SimulatedTrade,
     type Snapshot,
     type Sort,
     type View,
@@ -23,6 +25,7 @@
     MIN_OPEN_INTEREST_OPTIONS,
     saveMinOpenInterest,
   } from './lib/minOpenInterest'
+  import Simulation from './lib/Simulation.svelte'
 
   const REFRESH_MS = 10_000
   const HISTORY_REFRESH_MS = 5 * 60_000
@@ -40,6 +43,7 @@
   let favoritesOnly = $state(false)
   let minOpenInterest = $state(loadMinOpenInterest())
   let feeType = $state(loadFeeType())
+  let simulated = $state.raw<SimulatedTrade | null>(null)
 
   // The open interest view uses the live data too.
   const isLive = $derived(view.period === null)
@@ -123,6 +127,20 @@
     }
     favorites = next
     saveFavorites(next)
+  }
+
+  function openSimulation(coin: string, trade: BestTrade) {
+    if (!history || view.days === null) return
+    simulated = {
+      coin,
+      exchange: trade.exchange,
+      longHyperliquid: trade.longHyperliquid,
+      funding: trade.funding,
+      fundingDays: trade.days ?? 0,
+      period: history.period,
+      periodDays: view.days,
+      from: history.from,
+    }
   }
 
   onMount(() => {
@@ -217,6 +235,7 @@
       bind:sort
       {favorites}
       onToggleFavorite={toggleFavorite}
+      onSimulate={openSimulation}
     />
   {:else if isLive && !failed}
     <p>Loading rates...</p>
@@ -227,6 +246,14 @@
     </p>
   {:else if !isLive && !historyFailed}
     <p>Loading past funding...</p>
+  {/if}
+
+  {#if simulated}
+    <Simulation
+      trade={simulated}
+      {feeType}
+      onClose={() => (simulated = null)}
+    />
   {/if}
 </main>
 

@@ -109,7 +109,7 @@ func TestSummary_DoesNotIncludePaymentsAfterTheEnd(t *testing.T) {
 	// Arrange: one payment at the end of the week and one just after it.
 	ctx := context.Background()
 	db := openTestStore(t)
-	_, end := timeRange(Week, time.Now())
+	_, end := TimeRange(Week, time.Now())
 	err := db.Save(ctx, []store.Payment{
 		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: end, Rate: 0.25},
 		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: end.Add(time.Second), Rate: 0.5},

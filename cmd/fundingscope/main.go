@@ -14,6 +14,7 @@ import (
 	"github.com/dev-dwr/fundingscope/internal/collector"
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/history"
+	"github.com/dev-dwr/fundingscope/internal/prices"
 	"github.com/dev-dwr/fundingscope/internal/server"
 	"github.com/dev-dwr/fundingscope/internal/store"
 	"github.com/dev-dwr/fundingscope/internal/swing"
@@ -127,9 +128,11 @@ func run() error {
 
 	past := history.NewReader(db, hyperliquidHistory, otherHistory)
 
+	daily := prices.NewReader(exchange.FetchHyperliquidDailyCandles)
+
 	srv := &http.Server{
 		Addr:              *address,
-		Handler:           server.New(cache, past, page),
+		Handler:           server.New(cache, past, daily, page),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErr := make(chan error, 1)

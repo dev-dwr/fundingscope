@@ -24,6 +24,7 @@ type Quote struct {
 // Row is one coin with its rates on all exchanges.
 type Row struct {
 	Coin            string           `json:"coin"`
+	Contract        string           `json:"-"` // Hyperliquid's own name, for example kPEPE
 	OpenInterestUSD float64          `json:"openInterestUsd"`
 	Hyperliquid     float64          `json:"hyperliquid"`
 	Quotes          map[string]Quote `json:"quotes"` // key is the exchange name
@@ -122,6 +123,7 @@ func buildSnapshot(markets []exchange.Market, others []Source, otherMarkets []ma
 		}
 		snapshot.Rows = append(snapshot.Rows, Row{
 			Coin:            m.Symbol,
+			Contract:        m.Contract,
 			OpenInterestUSD: m.OpenInterestUSD,
 			Hyperliquid:     m.HourlyRate,
 			Quotes:          quotes,

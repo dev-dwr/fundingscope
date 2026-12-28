@@ -1,6 +1,9 @@
 package exchange
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseHyperliquid(t *testing.T) {
 	// Arrange
@@ -50,7 +53,12 @@ func TestParseHyperliquid_SkipsDelisted(t *testing.T) {
 func TestParseHyperliquidCandles(t *testing.T) {
 	// Arrange
 	data := []byte(`[{"t": 1795824000000, "s": "kPEPE", "i": "1d", "o": "0.0035", "c": "0.0034", "h": "0.0036", "l": "0.0033"}]`)
-	want := Candle{Open: 0.0035, High: 0.0036, Low: 0.0033}
+	want := Candle{
+		Day:  time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC),
+		Open: 0.0035,
+		High: 0.0036,
+		Low:  0.0033,
+	}
 
 	// Act
 	got, err := parseHyperliquidCandles(data)

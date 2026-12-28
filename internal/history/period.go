@@ -35,10 +35,10 @@ func (p Period) Valid() bool {
 	return ok
 }
 
-// timeRange returns the start and end of a valid period. It ends with the
+// TimeRange returns the start and end of a valid period. It ends with the
 // last full UTC day, or for 8h with the last full block of 8 hours, that
 // ended at least saveTime before now.
-func timeRange(period Period, now time.Time) (from, to time.Time) {
+func TimeRange(period Period, now time.Time) (from, to time.Time) {
 	block := day
 	if period == EightHours {
 		block = 8 * time.Hour

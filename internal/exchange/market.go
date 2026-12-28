@@ -25,6 +25,7 @@ type Payment struct {
 
 // Candle is the price of one coin during one day.
 type Candle struct {
+	Day  time.Time // midnight in UTC, when the day starts
 	Open float64
 	High float64
 	Low  float64

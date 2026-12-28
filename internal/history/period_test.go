@@ -10,7 +10,7 @@ func TestTimeRange_EightHoursSkipsBlockThatJustEnded(t *testing.T) {
 	now := time.Date(2026, 12, 28, 17, 0, 0, 0, time.UTC)
 
 	// Act
-	from, to := timeRange(EightHours, now)
+	from, to := TimeRange(EightHours, now)
 
 	// Assert
 	wantFrom := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
@@ -25,7 +25,7 @@ func TestTimeRange_EightHoursUsesLastBlock(t *testing.T) {
 	now := time.Date(2026, 12, 28, 18, 30, 0, 0, time.UTC)
 
 	// Act
-	from, to := timeRange(EightHours, now)
+	from, to := TimeRange(EightHours, now)
 
 	// Assert
 	wantFrom := time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)
@@ -40,7 +40,7 @@ func TestTimeRange_WeekSkipsYesterdayAtFirst(t *testing.T) {
 	now := time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC)
 
 	// Act
-	from, to := timeRange(Week, now)
+	from, to := TimeRange(Week, now)
 
 	// Assert
 	wantFrom := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)

@@ -35,6 +35,7 @@ type hyperliquidPayment struct {
 }
 
 type hyperliquidCandle struct {
+	Time int64   `json:"t"` // start of the day, in milliseconds
 	Open float64 `json:"o,string"`
 	High float64 `json:"h,string"`
 	Low  float64 `json:"l,string"`
@@ -164,7 +165,12 @@ func parseHyperliquidCandles(data []byte) ([]Candle, error) {
 		if item.Open <= 0 || item.High <= 0 || item.Low <= 0 {
 			return nil, fmt.Errorf("parse hyperliquid candles: invalid price in %+v", item)
 		}
-		candles = append(candles, Candle(item))
+		candles = append(candles, Candle{
+			Day:  time.UnixMilli(item.Time).UTC(),
+			Open: item.Open,
+			High: item.High,
+			Low:  item.Low,
+		})
 	}
 	return candles, nil
 }

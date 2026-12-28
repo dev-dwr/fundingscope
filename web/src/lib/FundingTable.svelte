@@ -11,6 +11,7 @@
     isBigEnough,
     OPEN_INTEREST,
     sortRows,
+    type BestTrade,
     type ExchangeName,
     type Quote,
     type Row,
@@ -28,6 +29,7 @@
     sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
+    onSimulate: (coin: string, trade: BestTrade) => void
   }
 
   let {
@@ -39,6 +41,7 @@
     sort = $bindable(),
     favorites,
     onToggleFavorite,
+    onSimulate,
   }: Props = $props()
 
   const showsRates = $derived(view !== OPEN_INTEREST)
@@ -187,6 +190,14 @@
                 </span>
                 <span class="days">{best.profitDays}/{best.days} days</span>
                 <span class="days">{formatCosts(best, feeType)}</span>
+                <button
+                  type="button"
+                  class="simulate"
+                  aria-label={`Simulate ${row.coin}`}
+                  onclick={() => onSimulate(row.coin, best)}
+                >
+                  Simulate
+                </button>
               {:else}
                 <span class="missing">-</span>
               {/if}
@@ -289,6 +300,19 @@
 
   .star.active {
     color: var(--warning);
+  }
+
+  .simulate {
+    margin-top: 0.25rem;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .simulate:hover {
+    color: var(--text);
   }
 
   .gap,

@@ -4,7 +4,7 @@ This folder has most of the Go code of [fundingscope](../README.md). The program
 
 ## The big picture
 
-Four jobs run in the background: the two below, one that loads Binance's open interest every 5 minutes, and one that loads the price swings every 6 hours. Visitors only read what is already there.
+Four jobs run in the background: the two below, one that loads Binance's open interest every 5 minutes, and one that loads the price swings every 6 hours. Visitors only read what is already there. The one exception is the simulation, see below.
 
 ```
 Live rates, every 30 seconds
@@ -24,7 +24,8 @@ Past payments, every hour
 | `swing` | Loads daily prices and calculates the price swing | `exchange`, `funding` |
 | `collector` | Keeps the latest rates in memory | `exchange`, `funding`, `swing` |
 | `history` | Loads missing payments and adds them up | `exchange`, `store`, `funding` |
-| `server` | The API and the web page | `collector`, `history` |
+| `prices` | Loads daily prices for the simulation | `exchange`, `history` |
+| `server` | The API and the web page | `collector`, `history`, `prices` |
 
 
 ## Decisions
@@ -73,6 +74,10 @@ Every long has a short. Bitget adds both together, so we divide by 2. Bybit send
 ### Price swings load slowly
 
 Hyperliquid needs one call per coin, and the history sync uses the same request limit. So we make one call every 10 seconds, biggest coins first. After a start, all coins take about 30 minutes. Coins with fewer than 30 full days are left out.
+
+### Simulation prices load on request
+
+Daily prices are loaded only when someone opens the simulation, and stay in memory for 1 hour. They cover exactly the same days as the history, so they are loaded again when a new day starts. Only coins from the live rates are accepted.
 
 ### Few packages
 

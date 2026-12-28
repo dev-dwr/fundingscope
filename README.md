@@ -88,6 +88,13 @@ Look at the days first, and then at the profit. A big profit on a few days is of
 "6% per day" is the move from low to high on a typical day (the median).
 "max rise" and "max drop" are the biggest moves from one day to a later day.
 
+**Simulate**, in the best trade cell, shows what would have happened if you had opened this trade at the start of the period and left it alone.
+
+- Half of your money goes to each exchange. The position on each side is that half times the leverage.
+- The profit is the funding that was paid, minus the fees.
+- A side is closed when the price moves 100% / leverage against it, for example 20% with leverage 5. Prices are daily highs and lows from Hyperliquid.
+- It is a simple estimate. Exchanges close positions earlier than this, and no money is moved between the exchanges.
+
 **Size filter:** with $20M+, you see only trades where both exchanges have at least $20M of open interest. Cells below that are gray and don't count.
 
 ### Fees
@@ -107,6 +114,7 @@ These are standard fees without discounts, from 28 December 2026.
 |---|---|
 | `/api/funding` | Live rates per hour, open interest and price swing |
 | `/api/history?period=week` | Paid funding. Periods: `8h`, `day`, `week`, `month`, `3months` |
+| `/api/prices?coin=ENA&period=month` | Start price and daily highs and lows from Hyperliquid. Periods: `week`, `month`, `3months` |
 
 Rates are fractions, so `0.0000125` means 0.00125%.
 
@@ -130,6 +138,7 @@ go vet ./...
 go test -race ./...
 cd web
 npm run check
+npm test
 ```
 
 | Folder | What it does |
@@ -139,6 +148,7 @@ npm run check
 | `internal/collector` | Keeps the latest rates in memory |
 | `internal/history`, `internal/store` | Load past payments and save them in SQLite |
 | `internal/swing` | Loads daily prices and calculates the price swing |
+| `internal/prices` | Loads the daily prices for the simulation |
 | `internal/server` | The web page and the API |
 | `web` | The page, made with Svelte |
 
