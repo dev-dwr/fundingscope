@@ -1,4 +1,4 @@
-import type { Prices } from './simulation'
+import type { Prices } from './simulation.ts'
 
 export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 
@@ -69,6 +69,8 @@ export type SimulatedTrade = {
   longHyperliquid: boolean
   funding: number // earned in the whole period, can be negative
   fundingDays: number
+  hyperliquidFunding: number // paid to a short in the whole period, can be negative
+  hyperliquidDays: number // can be more than fundingDays
   period: Period
   periodDays: number
   from: string // start of the period
@@ -104,7 +106,7 @@ async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   if (!response.ok) {
     throw new Error(`Server answered with status ${response.status}`)
   }
-  return response.json()
+  return response.json() as Promise<T>
 }
 
 // Views

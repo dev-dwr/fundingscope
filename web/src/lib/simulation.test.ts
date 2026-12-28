@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cashAndCarryCosts, tradeCosts } from './fees.ts'
 import {
   findClosed,
+  findClosedShort,
   formatDate,
   formatDollars,
   parseLeverage,
   parseMoney,
   priceMoves,
   simulate,
+  simulateCashAndCarry,
   type Prices,
 } from './simulation.ts'
 
@@ -96,6 +99,87 @@ test('both sides survive small moves', () => {
 
   // Assert
   assert.equal(got, null)
+})
+
+test('cash and carry pays the coin in full and shorts the same amount', () => {
+  // Arrange: a coin for $750, and $250 times 3 for the short.
+  const settings = { total: 1000, leverage: 3, funding: 0.04, costs: 0.002 }
+
+  // Act
+  const got = simulateCashAndCarry(settings)
+
+  // Assert
+  assertClose(got.position, 750)
+  assertClose(got.funding, 30)
+  assertClose(got.fees, 1.5)
+  assertClose(got.profit, 28.5)
+  assertClose(got.profitRate, 0.0285)
+})
+
+test('cash and carry with leverage 1 uses half of the money', () => {
+  // Arrange: negative funding, so the short pays.
+  const settings = { total: 1000, leverage: 1, funding: -0.01, costs: 0.002 }
+
+  // Act
+  const got = simulateCashAndCarry(settings)
+
+  // Assert
+  assertClose(got.position, 500)
+  assertClose(got.funding, -5)
+  assertClose(got.profit, -6)
+})
+
+test('cash and carry closes the short on the first day at the limit', () => {
+  // Arrange: the limit is +20% with leverage 5.
+  const prices = pricesOf(
+    ['2026-12-04', 119, 100],
+    ['2026-12-05', 120, 100],
+    ['2026-12-06', 200, 100],
+  )
+
+  // Act
+  const got = findClosedShort(prices, 5)
+
+  // Assert
+  assert.deepEqual(got, { side: 'short', date: '2026-12-05', limit: 0.2 })
+})
+
+test('a falling price never closes cash and carry', () => {
+  // Arrange: this closes the long of two perps.
+  const prices = pricesOf(['2026-12-05', 105, 10])
+
+  // Act
+  const got = findClosedShort(prices, 10)
+
+  // Assert
+  assert.equal(got, null)
+  assert.equal(findClosed(prices, 10)?.side, 'long')
+})
+
+test('cash and carry pays the perp and spot fees of Hyperliquid', () => {
+  // Arrange
+  const feeTypes = ['mixed', 'maker', 'taker'] as const
+
+  // Act
+  const got = feeTypes.map(cashAndCarryCosts)
+
+  // Assert
+  assertClose(got[0], 0.17)
+  assertClose(got[1], 0.11)
+  assertClose(got[2], 0.23)
+})
+
+test('two perps pay the fees of both exchanges', () => {
+  // Arrange
+  const feeTypes = ['mixed', 'maker', 'taker'] as const
+
+  // Act
+  const got = feeTypes.map((feeType) => tradeCosts('Bybit', feeType))
+
+  // Assert
+  assertClose(got[0], 0.015 + 0.02 + 0.045 + 0.055)
+  assertClose(got[1], 0.015 + 0.02 + 0.015 + 0.02)
+  assertClose(got[2], 0.045 + 0.055 + 0.045 + 0.055)
 })
 
 test('price moves are measured from the start price', () => {

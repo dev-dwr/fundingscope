@@ -16,13 +16,14 @@ export type Prices = {
 }
 
 export type Settings = {
-  total: number // in dollars, for both exchanges together
+  total: number // in dollars, for both sides together
   leverage: number
   funding: number // earned in the whole period, can be negative
-  costs: number // fees of all four orders
+  costs: number // fees for opening and closing both sides
 }
 
 export type Result = {
+  position: number // in dollars, on each side
   funding: number // in dollars
   fees: number // in dollars
   profit: number // in dollars
@@ -42,12 +43,23 @@ const MAX_LEVERAGE = 10
 const ROUNDING = 1e-9
 
 export function simulate(settings: Settings): Result {
-  const { total, leverage, funding, costs } = settings
-  const position = (total / 2) * leverage // on each exchange
+  const { total, leverage } = settings
+  return resultOf((total / 2) * leverage, settings)
+}
+
+// Buys the coin and shorts the same amount. The coin is paid in full, so only
+// the short uses leverage. The rest of the money is for the short.
+export function simulateCashAndCarry(settings: Settings): Result {
+  const { total, leverage } = settings
+  return resultOf((total * leverage) / (leverage + 1), settings)
+}
+
+function resultOf(position: number, settings: Settings): Result {
+  const { total, funding, costs } = settings
   const earned = position * funding
   const fees = position * costs
   const profit = earned - fees
-  return { funding: earned, fees, profit, profitRate: profit / total }
+  return { position, funding: earned, fees, profit, profitRate: profit / total }
 }
 
 // Finds the first day when the price moved too far for one side. Returns null
@@ -62,6 +74,18 @@ export function findClosed(prices: Prices, leverage: number): Closed | null {
     if (long) return { side: 'long', date, limit }
   }
   return null
+}
+
+// Like findClosed, but for cash and carry: the coin itself is never closed.
+export function findClosedShort(
+  prices: Prices,
+  leverage: number,
+): Closed | null {
+  const limit = 1 / leverage
+  const day = prices.days.find(
+    ({ high }) => move(high, prices.startPrice) >= limit - ROUNDING,
+  )
+  return day ? { side: 'short', date: day.date, limit } : null
 }
 
 export function priceMoves(prices: Prices): { highest: number; lowest: number } {

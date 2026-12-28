@@ -14,6 +14,7 @@
     type BestTrade,
     type History,
     type Period,
+    type Row,
     type SimulatedTrade,
     type Snapshot,
     type Sort,
@@ -129,14 +130,16 @@
     saveFavorites(next)
   }
 
-  function openSimulation(coin: string, trade: BestTrade) {
+  function openSimulation(row: Row, trade: BestTrade) {
     if (!history || view.days === null) return
     simulated = {
-      coin,
+      coin: row.coin,
       exchange: trade.exchange,
       longHyperliquid: trade.longHyperliquid,
       funding: trade.funding,
       fundingDays: trade.days ?? 0,
+      hyperliquidFunding: row.hyperliquid,
+      hyperliquidDays: row.days ?? 0,
       period: history.period,
       periodDays: view.days,
       from: history.from,

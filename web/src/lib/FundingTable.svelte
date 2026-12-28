@@ -29,7 +29,7 @@
     sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
-    onSimulate: (coin: string, trade: BestTrade) => void
+    onSimulate: (row: Row, trade: BestTrade) => void
   }
 
   let {
@@ -194,7 +194,7 @@
                   type="button"
                   class="simulate"
                   aria-label={`Simulate ${row.coin}`}
-                  onclick={() => onSimulate(row.coin, best)}
+                  onclick={() => onSimulate(row, best)}
                 >
                   Simulate
                 </button>

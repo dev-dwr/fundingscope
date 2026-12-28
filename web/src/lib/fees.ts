@@ -1,4 +1,4 @@
-import type { BestTrade, ExchangeName } from './funding'
+import type { BestTrade, ExchangeName } from './funding.ts'
 
 const STORAGE_KEY = 'fundingscope.feeType'
 
@@ -18,8 +18,12 @@ export const FEE_OPTIONS: { label: string; value: FeeType }[] = [
 
 // Standard fees in percent, without discounts, as of 28 December 2026.
 // The type makes TypeScript show an error when an exchange has no fees.
-const FEES: Record<'Hyperliquid' | ExchangeName, Record<OrderType, number>> = {
+const FEES: Record<
+  'Hyperliquid' | 'Hyperliquid spot' | ExchangeName,
+  Record<OrderType, number>
+> = {
   Hyperliquid: { maker: 0.015, taker: 0.045 },
+  'Hyperliquid spot': { maker: 0.04, taker: 0.07 },
   Binance: { maker: 0.02, taker: 0.05 },
   Bybit: { maker: 0.02, taker: 0.055 },
   OKX: { maker: 0.02, taker: 0.05 },
@@ -34,11 +38,20 @@ const percent = new Intl.NumberFormat('en-US', {
 
 // In percent, for all four orders: opening and closing on both exchanges.
 export function tradeCosts(exchange: ExchangeName, feeType: FeeType): number {
+  return roundTrip('Hyperliquid', feeType) + roundTrip(exchange, feeType)
+}
+
+// In percent, for all four orders: the short and the spot coin, both on
+// Hyperliquid.
+export function cashAndCarryCosts(feeType: FeeType): number {
+  return roundTrip('Hyperliquid', feeType) + roundTrip('Hyperliquid spot', feeType)
+}
+
+// Opening and closing on one exchange.
+function roundTrip(exchange: keyof typeof FEES, feeType: FeeType): number {
   const open = feeType === 'mixed' ? 'maker' : feeType
   const close = feeType === 'mixed' ? 'taker' : feeType
-  const { Hyperliquid } = FEES
-  const other = FEES[exchange]
-  return Hyperliquid[open] + other[open] + Hyperliquid[close] + other[close]
+  return FEES[exchange][open] + FEES[exchange][close]
 }
 
 export function formatCosts(trade: BestTrade, feeType: FeeType): string {

@@ -94,6 +94,9 @@ Look at the days first, and then at the profit. A big profit on a few days is of
 - The profit is the funding that was paid, minus the fees.
 - A side is closed when the price moves 100% / leverage against it, for example 20% with leverage 5. Prices are daily highs and lows from Hyperliquid.
 - It is a simple estimate. Exchanges close positions earlier than this, and no money is moved between the exchanges.
+- **Cash and carry** buys the real coin (spot) and shorts the same amount, both on Hyperliquid, so it earns Hyperliquid's funding.
+- Its position is your money × leverage / (leverage + 1). Only the short uses leverage and can be closed.
+- Its fees are Hyperliquid's standard perp and spot fees, with the chosen fee option.
 
 **Size filter:** with $20M+, you see only trades where both exchanges have at least $20M of open interest. Cells below that are gray and don't count.
 
@@ -102,6 +105,7 @@ Look at the days first, and then at the profit. A big profit on a few days is of
 | Exchange | Maker | Taker |
 |---|---|---|
 | Hyperliquid | 0.015% | 0.045% |
+| Hyperliquid spot | 0.04% | 0.07% |
 | Binance, OKX, Gate | 0.02% | 0.05% |
 | Bybit | 0.02% | 0.055% |
 | Bitget | 0.02% | 0.06% |

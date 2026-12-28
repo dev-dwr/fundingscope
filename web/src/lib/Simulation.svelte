@@ -1,16 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { FEE_OPTIONS, tradeCosts, type FeeType } from './fees'
+  import {
+    cashAndCarryCosts,
+    FEE_OPTIONS,
+    tradeCosts,
+    type FeeType,
+  } from './fees'
   import { formatGap, loadPrices, type SimulatedTrade } from './funding'
   import {
     findClosed,
+    findClosedShort,
     formatDate,
     formatDollars,
     parseLeverage,
     parseMoney,
     priceMoves,
     simulate,
+    simulateCashAndCarry,
+    type Closed,
     type Prices,
+    type Result,
   } from './simulation'
 
   type Props = {
@@ -21,7 +30,15 @@
 
   let { trade, feeType, onClose }: Props = $props()
 
+  type Strategy = 'perps' | 'carry'
+
+  const STRATEGIES: { label: string; value: Strategy }[] = [
+    { label: 'Two perps', value: 'perps' },
+    { label: 'Cash and carry', value: 'carry' },
+  ]
+
   let dialog: HTMLDialogElement
+  let strategy = $state<Strategy>('perps')
   let prices = $state.raw<Prices | null>(null)
   let failed = $state(false)
 
@@ -31,19 +48,33 @@
 
   const money = $derived(parseMoney(moneyText))
   const leverage = $derived(parseLeverage(leverageText))
-  const closed = $derived(
-    prices && leverage !== null ? findClosed(prices, leverage) : null,
-  )
-  const result = $derived(
+
+  // Both are always calculated, so their profits can be compared.
+  const closed = $derived<Record<Strategy, Closed | null>>({
+    perps: prices && leverage !== null ? findClosed(prices, leverage) : null,
+    carry:
+      prices && leverage !== null ? findClosedShort(prices, leverage) : null,
+  })
+  const results = $derived<Record<Strategy, Result> | null>(
     money !== null && leverage !== null
-      ? simulate({
-          total: money,
-          leverage,
-          funding: trade.funding,
-          costs: tradeCosts(trade.exchange, feeType) / 100,
-        })
+      ? {
+          perps: simulate({
+            total: money,
+            leverage,
+            funding: trade.funding,
+            costs: tradeCosts(trade.exchange, feeType) / 100,
+          }),
+          carry: simulateCashAndCarry({
+            total: money,
+            leverage,
+            funding: trade.hyperliquidFunding,
+            costs: cashAndCarryCosts(feeType) / 100,
+          }),
+        }
       : null,
   )
+  const selectedClosed = $derived(closed[strategy])
+  const selectedResult = $derived(results?.[strategy])
   const moves = $derived(prices && priceMoves(prices))
   const feeLabel = $derived(
     FEE_OPTIONS.find(({ value }) => value === feeType)?.label.toLowerCase(),
@@ -89,8 +120,24 @@
       <h2 id="simulation-title">Simulate {trade.coin}</h2>
       <button type="button" onclick={() => dialog.close()}>Close</button>
     </div>
+
+    <div class="switch" role="group" aria-label="Strategy">
+      {#each STRATEGIES as option (option.value)}
+        <button
+          type="button"
+          aria-pressed={strategy === option.value}
+          onclick={() => (strategy = option.value)}
+        >
+          {option.label}
+        </button>
+      {/each}
+    </div>
+
     <p class="muted">
-      {#if trade.longHyperliquid}
+      {#if strategy === 'carry'}
+        Buy the coin (spot) and short the same amount on Hyperliquid. Leverage is
+        only for the short.
+      {:else if trade.longHyperliquid}
         Long Hyperliquid, short {trade.exchange}.
       {:else}
         Short Hyperliquid, long {trade.exchange}.
@@ -138,28 +185,56 @@
           A new day has just started. Close this and try again in a few minutes.
         </p>
       {:else}
-        {#if closed}
+        {#if selectedClosed}
           <p class="closed">
-            {#if closed.side === 'both'}
-              Both sides would have been closed on {formatDate(closed.date)}, the
-              short at about {formatGap(closed.limit, 0)} and the long at about
-              {formatGap(-closed.limit, 0)}
+            {#if selectedClosed.side === 'both'}
+              Both sides would have been closed on
+              {formatDate(selectedClosed.date)}, the short at about
+              {formatGap(selectedClosed.limit, 0)} and the long at about
+              {formatGap(-selectedClosed.limit, 0)}
             {:else}
-              The {closed.side} would have been closed on
-              {formatDate(closed.date)}, at about
-              {formatGap(closed.side === 'short' ? closed.limit : -closed.limit, 0)}
+              The {selectedClosed.side} would have been closed on
+              {formatDate(selectedClosed.date)}, at about
+              {formatGap(
+                selectedClosed.side === 'short'
+                  ? selectedClosed.limit
+                  : -selectedClosed.limit,
+                0,
+              )}
             {/if}
           </p>
-        {:else if result}
+        {:else if selectedResult}
           <dl>
+            {#if strategy === 'carry'}
+              <dt>Position, spot and short each</dt>
+              <dd>{formatDollars(selectedResult.position)}</dd>
+            {/if}
             <dt>Funding earned</dt>
-            <dd>{formatDollars(result.funding)}</dd>
-            <dt>Fees, {feeLabel}</dt>
-            <dd>{formatDollars(result.fees)}</dd>
-            <dt>Profit</dt>
-            <dd class={['profit', result.profit < 0 ? 'lower' : 'higher']}>
-              {formatDollars(result.profit)} ({formatGap(result.profitRate, 2)})
-            </dd>
+            <dd>{formatDollars(selectedResult.funding)}</dd>
+            <dt>
+              Fees, {feeLabel}{#if strategy === 'carry'}, plus spot{/if}
+            </dt>
+            <dd>{formatDollars(selectedResult.fees)}</dd>
+          </dl>
+        {/if}
+
+        {#if results}
+          <dl class="compare">
+            {#each STRATEGIES as { label, value } (value)}
+              {const { profit, profitRate } = $derived(results[value])}
+              {const closing = $derived(closed[value])}
+              <div class={{ selected: strategy === value }}>
+                <dt>{label}, profit</dt>
+                {#if closing}
+                  <dd class="lower">Closed {formatDate(closing.date)}</dd>
+                {:else}
+                  <dd class={profit < 0 ? 'lower' : 'higher'}>
+                    {formatDollars(profit)}
+                    <span>{formatGap(profitRate, 2)}</span>
+                  </dd>
+                {/if}
+              </div>
+            {/each}
           </dl>
         {/if}
 
@@ -172,7 +247,14 @@
 
         {#if trade.fundingDays < trade.periodDays}
           <p class="hint">
-            Funding covers {trade.fundingDays} of {trade.periodDays} days.
+            Two perps: funding covers {trade.fundingDays} of {trade.periodDays}
+            days.
+          </p>
+        {/if}
+        {#if trade.hyperliquidDays < trade.periodDays}
+          <p class="hint">
+            Cash and carry: funding covers {trade.hyperliquidDays} of
+            {trade.periodDays} days.
           </p>
         {/if}
         {#if prices.days.length < trade.periodDays}
@@ -186,7 +268,10 @@
 
     <p class="muted note">
       Simple estimate from past data. Exchanges close positions earlier than
-      this. No money is moved between the exchanges.
+      this. No money is moved between the two sides.
+      {#if strategy === 'carry'}
+        Both sides on Hyperliquid, standard fees.
+      {/if}
     </p>
   </div>
 </dialog>
@@ -236,6 +321,32 @@
     cursor: pointer;
   }
 
+  .switch {
+    display: flex;
+    margin-top: 1rem;
+    padding: 0.2rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--background);
+  }
+
+  .switch button {
+    flex: 1;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .switch button:hover {
+    color: var(--text);
+  }
+
+  .switch button[aria-pressed='true'] {
+    background: var(--line);
+    color: var(--text);
+  }
+
   .inputs {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -271,8 +382,32 @@
     text-align: right;
   }
 
-  .profit {
+  .compare {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+
+  .compare div {
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .compare .selected {
+    border-color: var(--muted);
+  }
+
+  .compare dd {
+    margin-top: 0.3rem;
+    font-size: 1.15rem;
     font-weight: 600;
+    text-align: left;
+  }
+
+  .compare span {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 400;
   }
 
   .higher {
