@@ -3,7 +3,7 @@
   import { loadFavorites, saveFavorites } from './lib/favorites'
   import { FEE_OPTIONS, loadFeeType, saveFeeType } from './lib/fees'
   import {
-    addOpenInterest,
+    addLiveData,
     filterByOpenInterest,
     LIVE,
     loadHistory,
@@ -47,7 +47,7 @@
   const allRows = $derived(
     isLive
       ? (snapshot?.rows ?? [])
-      : addOpenInterest(history?.rows ?? [], snapshot?.rows ?? []),
+      : addLiveData(history?.rows ?? [], snapshot?.rows ?? []),
   )
   const showTable = $derived(isLive ? snapshot !== null : allRows.length > 0)
 
@@ -76,7 +76,8 @@
     historyFailed = false
     const { column } = sort
     const missing =
-      (next.days === null && column === 'bestTrade') ||
+      (next.days === null &&
+        (column === 'bestTrade' || column === 'priceSwing')) ||
       (next === OPEN_INTEREST &&
         (column === 'hyperliquid' || column === 'biggestGap'))
     if (missing) {
@@ -231,7 +232,7 @@
 
 <style>
   main {
-    max-width: 1280px;
+    max-width: 1600px;
     margin: 0 auto;
     padding: 1.5rem 1rem;
   }

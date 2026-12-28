@@ -23,6 +23,13 @@ type Payment struct {
 	Rate   float64   // fraction for the whole payment, not per hour
 }
 
+// Candle is the price of one coin during one day.
+type Candle struct {
+	Open float64
+	High float64
+	Low  float64
+}
+
 // Cursor says where the next page of older payments starts. Each exchange
 // uses the field it needs.
 type Cursor struct {

@@ -16,6 +16,7 @@ import (
 	"github.com/dev-dwr/fundingscope/internal/history"
 	"github.com/dev-dwr/fundingscope/internal/server"
 	"github.com/dev-dwr/fundingscope/internal/store"
+	"github.com/dev-dwr/fundingscope/internal/swing"
 	"github.com/dev-dwr/fundingscope/web"
 )
 
@@ -25,6 +26,7 @@ const (
 	refreshInterval  = 30 * time.Second
 	historyInterval  = time.Hour
 	binanceInterval  = 5 * time.Minute // open interest
+	swingInterval    = 6 * time.Hour
 	shutdownTimeout  = 5 * time.Second
 	newestFirstPause = 300 * time.Millisecond
 )
@@ -113,7 +115,10 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cache := collector.NewCache(hyperliquid, others)
+	swings := swing.NewLoader()
+	go swings.Run(ctx, swingInterval)
+
+	cache := collector.NewCache(hyperliquid, others, swings)
 	go cache.Run(ctx, refreshInterval)
 	go binance.RunOpenInterest(ctx, binanceInterval)
 

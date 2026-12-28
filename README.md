@@ -84,6 +84,10 @@ short HL, long Gate
 
 Look at the days first, and then at the profit. A big profit on a few days is often just luck.
 
+**Price swing** shows how much the price moves. It is always the last 30 full days, also in Week and 3 Months.
+"6% per day" is the move from low to high on a typical day (the median).
+"max rise" and "max drop" are the biggest moves from one day to a later day.
+
 **Size filter:** with $20M+, you see only trades where both exchanges have at least $20M of open interest. Cells below that are gray and don't count.
 
 ### Fees
@@ -101,7 +105,7 @@ These are standard fees without discounts, from 28 December 2026.
 
 | Address | What it returns |
 |---|---|
-| `/api/funding` | Live rates per hour, and open interest |
+| `/api/funding` | Live rates per hour, open interest and price swing |
 | `/api/history?period=week` | Paid funding. Periods: `8h`, `day`, `week`, `month`, `3months` |
 
 Rates are fractions, so `0.0000125` means 0.00125%.
@@ -134,6 +138,7 @@ npm run check
 | `internal/exchange` | Gets the data, one file per exchange |
 | `internal/collector` | Keeps the latest rates in memory |
 | `internal/history`, `internal/store` | Load past payments and save them in SQLite |
+| `internal/swing` | Loads daily prices and calculates the price swing |
 | `internal/server` | The web page and the API |
 | `web` | The page, made with Svelte |
 

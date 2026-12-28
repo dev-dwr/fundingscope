@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
+	"github.com/dev-dwr/fundingscope/internal/swing"
 )
 
 func TestCache_Refresh(t *testing.T) {
 	// Arrange: simple numbers, so the gap is exact.
 	hyperliquid := btcSource("Hyperliquid", 0.25)
 	binance := btcSource("Binance", 0.75)
-	cache := NewCache(hyperliquid, []Source{binance})
+	cache := NewCache(hyperliquid, []Source{binance}, swing.NewLoader())
 	want := Quote{Rate: 0.75, Gap: 0.5}
 
 	// Act
@@ -34,7 +35,7 @@ func TestCache_Refresh(t *testing.T) {
 
 func TestCache_KeepsOldRatesWhenHyperliquidFails(t *testing.T) {
 	// Arrange: the first load works, then Hyperliquid goes down.
-	cache := NewCache(btcSource("Hyperliquid", 0.25), nil)
+	cache := NewCache(btcSource("Hyperliquid", 0.25), nil, swing.NewLoader())
 	if err := cache.Refresh(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -59,7 +60,7 @@ func TestCache_PassesOnOpenInterest(t *testing.T) {
 	binance := Source{Name: "Binance", Fetch: func(context.Context) ([]exchange.Market, error) {
 		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, OpenInterestUSD: 9000000}}, nil
 	}}
-	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance})
+	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance}, swing.NewLoader())
 	want := Quote{Rate: 0.75, Gap: 0.5, OpenInterestUSD: 9000000}
 
 	// Act
@@ -88,6 +89,42 @@ func TestQuote_LeavesOutUnknownOpenInterest(t *testing.T) {
 	}
 	if string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestRow_PriceSwing(t *testing.T) {
+	tests := []struct {
+		name  string
+		swing *swing.Swing
+		want  string
+	}{
+		{
+			name:  "known, and zero is a real value",
+			swing: &swing.Swing{DailySwing: 0.06, MaxRise: 0, MaxDrop: -0.28},
+			want:  `{"coin":"BTC","openInterestUsd":0,"hyperliquid":0,"quotes":null,"dailySwing":0.06,"maxRise":0,"maxDrop":-0.28}`,
+		},
+		{
+			name:  "unknown is left out",
+			swing: nil,
+			want:  `{"coin":"BTC","openInterestUsd":0,"hyperliquid":0,"quotes":null}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			row := Row{Coin: "BTC", Swing: test.swing}
+
+			// Act
+			got, err := json.Marshal(row)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if string(got) != test.want {
+				t.Errorf("got %s, want %s", got, test.want)
+			}
+		})
 	}
 }
 

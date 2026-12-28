@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/funding"
+	"github.com/dev-dwr/fundingscope/internal/swing"
 )
 
 const refreshTimeout = 10 * time.Second
@@ -26,6 +27,8 @@ type Row struct {
 	OpenInterestUSD float64          `json:"openInterestUsd"`
 	Hyperliquid     float64          `json:"hyperliquid"`
 	Quotes          map[string]Quote `json:"quotes"` // key is the exchange name
+
+	*swing.Swing // price swing of the last 30 days, left out when unknown
 }
 
 // Snapshot is all rates at one moment. Do not change it after it is built,
@@ -40,14 +43,15 @@ type Snapshot struct {
 type Cache struct {
 	hyperliquid Source
 	others      []Source
+	swings      *swing.Loader
 
 	mu       sync.RWMutex // protects snapshot
 	snapshot Snapshot
 }
 
 // NewCache creates an empty cache. Call Run to fill it.
-func NewCache(hyperliquid Source, others []Source) *Cache {
-	return &Cache{hyperliquid: hyperliquid, others: others}
+func NewCache(hyperliquid Source, others []Source, swings *swing.Loader) *Cache {
+	return &Cache{hyperliquid: hyperliquid, others: others, swings: swings}
 }
 
 // Run refreshes the cache right away, and then again after every interval,
@@ -79,6 +83,9 @@ func (c *Cache) Refresh(ctx context.Context) error {
 	}
 	otherMarkets := Collect(ctx, c.others)
 	snapshot := buildSnapshot(markets, c.others, otherMarkets)
+	for i, m := range markets {
+		snapshot.Rows[i].Swing = c.swings.Get(m.Contract)
+	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()

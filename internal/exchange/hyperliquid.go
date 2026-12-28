@@ -34,6 +34,12 @@ type hyperliquidPayment struct {
 	Time int64   `json:"time"` // milliseconds
 }
 
+type hyperliquidCandle struct {
+	Open float64 `json:"o,string"`
+	High float64 `json:"h,string"`
+	Low  float64 `json:"l,string"`
+}
+
 // FetchHyperliquid returns the current markets from Hyperliquid.
 func FetchHyperliquid(ctx context.Context) ([]Market, error) {
 	data, err := postHyperliquid(ctx, map[string]any{"type": "metaAndAssetCtxs"})
@@ -55,6 +61,24 @@ func FetchHyperliquidPayments(ctx context.Context, contract string, after time.T
 		return nil, fmt.Errorf("fetch hyperliquid payments: %w", err)
 	}
 	return parseHyperliquidPayments(data)
+}
+
+// FetchHyperliquidDailyCandles returns the candles of all days between from
+// and to, oldest first. Both times must be midnight in UTC.
+func FetchHyperliquidDailyCandles(ctx context.Context, contract string, from, to time.Time) ([]Candle, error) {
+	data, err := postHyperliquid(ctx, map[string]any{
+		"type": "candleSnapshot",
+		"req": map[string]any{
+			"coin":      contract,
+			"interval":  "1d",
+			"startTime": from.UnixMilli(),
+			"endTime":   to.UnixMilli() - 1, // without the day that starts at to
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fetch hyperliquid candles: %w", err)
+	}
+	return parseHyperliquidCandles(data)
 }
 
 func postHyperliquid(ctx context.Context, request map[string]any) ([]byte, error) {
@@ -126,4 +150,21 @@ func parseHyperliquidPayments(data []byte) ([]Payment, error) {
 		})
 	}
 	return payments, nil
+}
+
+func parseHyperliquidCandles(data []byte) ([]Candle, error) {
+	var items []hyperliquidCandle
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("parse hyperliquid candles: %w", err)
+	}
+
+	var candles []Candle
+	for _, item := range items {
+		// We divide by these prices later, so they can't be zero.
+		if item.Open <= 0 || item.High <= 0 || item.Low <= 0 {
+			return nil, fmt.Errorf("parse hyperliquid candles: invalid price in %+v", item)
+		}
+		candles = append(candles, Candle(item))
+	}
+	return candles, nil
 }

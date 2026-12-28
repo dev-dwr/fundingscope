@@ -4,7 +4,7 @@ This folder has most of the Go code of [fundingscope](../README.md). The program
 
 ## The big picture
 
-Three jobs run in the background: the two below, and one that loads Binance's open interest every 5 minutes. Visitors only read what is already there.
+Four jobs run in the background: the two below, one that loads Binance's open interest every 5 minutes, and one that loads the price swings every 6 hours. Visitors only read what is already there.
 
 ```
 Live rates, every 30 seconds
@@ -21,7 +21,8 @@ Past payments, every hour
 | `funding` | Small math: hourly rate, gap, median | nothing |
 | `exchange` | Gets data, one file per exchange | `funding` |
 | `store` | Saves payments in SQLite | nothing |
-| `collector` | Keeps the latest rates in memory | `exchange`, `funding` |
+| `swing` | Loads daily prices and calculates the price swing | `exchange`, `funding` |
+| `collector` | Keeps the latest rates in memory | `exchange`, `funding`, `swing` |
 | `history` | Loads missing payments and adds them up | `exchange`, `store`, `funding` |
 | `server` | The API and the web page | `collector`, `history` |
 
@@ -68,6 +69,10 @@ A few extreme days can make a big total. The median shows a typical day, and the
 ### Open interest counts one side
 
 Every long has a short. Bitget adds both together, so we divide by 2. Bybit sends both numbers, and we use the single one. Binance allows only one contract per call, so it is loaded slowly in the background.
+
+### Price swings load slowly
+
+Hyperliquid needs one call per coin, and the history sync uses the same request limit. So we make one call every 10 seconds, biggest coins first. After a start, all coins take about 30 minutes. Coins with fewer than 30 full days are left out.
 
 ### Few packages
 

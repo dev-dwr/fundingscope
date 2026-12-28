@@ -46,7 +46,7 @@
     sortRows(rows, sort, exchanges, view, minOpenInterest),
   )
   const columnCount = $derived(
-    exchanges.length + (showsRates ? 4 : 2) + (view.days === null ? 0 : 1),
+    exchanges.length + (showsRates ? 4 : 2) + (view.days === null ? 0 : 2),
   )
 
   function sortBy(column: SortColumn) {
@@ -108,6 +108,7 @@
         {/if}
         {#if view.days !== null}
           {@render header('bestTrade', 'Best trade')}
+          {@render header('priceSwing', 'Price swing, 30 days')}
         {/if}
       </tr>
     </thead>
@@ -190,6 +191,15 @@
                 <span class="missing">-</span>
               {/if}
             </td>
+            <td>
+              {#if row.dailySwing !== undefined && row.maxRise !== undefined && row.maxDrop !== undefined}
+                {formatRate(row.dailySwing, 0)} per day
+                <span class="days">max rise {formatGap(row.maxRise, 0)}</span>
+                <span class="days">max drop {formatGap(row.maxDrop, 0)}</span>
+              {:else}
+                <span class="missing">-</span>
+              {/if}
+            </td>
           {/if}
         </tr>
       {:else}
@@ -220,7 +230,7 @@
 
   th,
   td {
-    padding: 0.6rem 1rem;
+    padding: 0.6rem 0.4rem;
     border-bottom: 1px solid var(--line);
     text-align: right;
     white-space: nowrap;
@@ -258,7 +268,7 @@
 
   .sort {
     width: 100%;
-    padding: 0.7rem 1rem;
+    padding: 0.7rem 0.4rem;
     text-align: inherit;
   }
 

@@ -12,7 +12,15 @@ export type Quote = {
 
 export type QuotesByExchange = Partial<Record<ExchangeName, Quote>>
 
-export type Row = {
+// How much the price moved in the last 30 full days, as fractions.
+export type PriceSwing = {
+  dailySwing: number // on a typical day
+  maxRise: number
+  maxDrop: number // zero or negative
+}
+
+// The price swing is missing when unknown.
+export type Row = Partial<PriceSwing> & {
   coin: string
   openInterestUsd: number | null
   hyperliquid: number
@@ -28,7 +36,7 @@ export type Snapshot = {
 
 export type Period = '8h' | 'day' | 'week' | 'month' | '3months'
 
-export type HistoryRow = Omit<Row, 'openInterestUsd'>
+export type HistoryRow = Omit<Row, 'openInterestUsd' | keyof PriceSwing>
 
 export type History = {
   period: Period
@@ -140,8 +148,9 @@ export const VIEWS: View[] = [
   OPEN_INTEREST,
 ]
 
-// Past payments have no open interest, so it comes from the live rates.
-export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
+// Past payments have no open interest and no price swing, so both come from
+// the live data.
+export function addLiveData(rows: HistoryRow[], liveRows: Row[]): Row[] {
   const byCoin = new Map(liveRows.map((row) => [row.coin, row]))
   return rows.map((row) => {
     const live = byCoin.get(row.coin)
@@ -151,7 +160,14 @@ export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
       const openInterestUsd = live?.quotes[exchange]?.openInterestUsd
       quotes[exchange] = { ...quote, openInterestUsd }
     }
-    return { ...row, openInterestUsd: live?.openInterestUsd ?? null, quotes }
+    return {
+      ...row,
+      openInterestUsd: live?.openInterestUsd ?? null,
+      dailySwing: live?.dailySwing,
+      maxRise: live?.maxRise,
+      maxDrop: live?.maxDrop,
+      quotes,
+    }
   })
 }
 
@@ -163,6 +179,7 @@ export type SortColumn =
   | 'hyperliquid'
   | 'biggestGap'
   | 'bestTrade'
+  | 'priceSwing'
   | ExchangeName
 
 export type Sort = {
@@ -243,6 +260,8 @@ function sortValue(
     }
     case 'bestTrade':
       return findBestTrade(row, exchanges, minimum)?.profit ?? null
+    case 'priceSwing':
+      return row.dailySwing ?? null
     default: {
       const quote = row.quotes[column]
       // Dimmed cells go last, like missing values.

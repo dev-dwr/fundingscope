@@ -46,3 +46,33 @@ func TestParseHyperliquid_SkipsDelisted(t *testing.T) {
 		t.Errorf("got %+v, want only BTC", got)
 	}
 }
+
+func TestParseHyperliquidCandles(t *testing.T) {
+	// Arrange
+	data := []byte(`[{"t": 1795824000000, "s": "kPEPE", "i": "1d", "o": "0.0035", "c": "0.0034", "h": "0.0036", "l": "0.0033"}]`)
+	want := Candle{Open: 0.0035, High: 0.0036, Low: 0.0033}
+
+	// Act
+	got, err := parseHyperliquidCandles(data)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %+v, want only %+v", got, want)
+	}
+}
+
+func TestParseHyperliquidCandles_RejectsZeroPrice(t *testing.T) {
+	// Arrange
+	data := []byte(`[{"o": "0", "h": "0.0036", "l": "0.0033"}]`)
+
+	// Act
+	_, err := parseHyperliquidCandles(data)
+
+	// Assert
+	if err == nil {
+		t.Error("expected an error, got nil")
+	}
+}
