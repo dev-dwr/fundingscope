@@ -8,7 +8,7 @@ func TestParseOKX(t *testing.T) {
 		{"instId": "CHIP-USDT-SWAP", "fundingRate": "0.00005", "fundingTime": "1798416000000", "nextFundingTime": "1798430400000"},
 		{"instId": "BTC-USD-SWAP", "fundingRate": "0.00005", "fundingTime": "1798416000000", "nextFundingTime": "1798430400000"}
 	]}`)
-	want := Market{Symbol: "CHIP", HourlyRate: 0.0000125}
+	want := Market{Symbol: "CHIP", Contract: "CHIP-USDT-SWAP", HourlyRate: 0.0000125}
 
 	// Act
 	got, err := parseOKX(data)

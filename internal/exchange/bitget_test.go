@@ -7,7 +7,7 @@ func TestParseBitget(t *testing.T) {
 	data := []byte(`{"code": "00000", "data": [
 		{"symbol": "BTCUSDT", "fundingRate": "-0.00008", "fundingRateInterval": "8"}
 	]}`)
-	want := Market{Symbol: "BTC", HourlyRate: -0.00001}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: -0.00001}
 
 	// Act
 	got, err := parseBitget(data)

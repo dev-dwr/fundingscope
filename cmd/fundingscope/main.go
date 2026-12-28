@@ -12,16 +12,22 @@ import (
 
 	"github.com/dev-dwr/fundingscope/internal/collector"
 	"github.com/dev-dwr/fundingscope/internal/exchange"
+	"github.com/dev-dwr/fundingscope/internal/history"
 	"github.com/dev-dwr/fundingscope/internal/server"
+	"github.com/dev-dwr/fundingscope/internal/store"
 	"github.com/dev-dwr/fundingscope/web"
 )
 
 const (
-	address         = "localhost:8080"
-	refreshInterval = 30 * time.Second
-	shutdownTimeout = 5 * time.Second
+	address          = "localhost:8080"
+	databasePath     = "data/funding.db"
+	refreshInterval  = 30 * time.Second
+	historyInterval  = time.Hour
+	shutdownTimeout  = 5 * time.Second
+	newestFirstPause = 300 * time.Millisecond
 )
 
+// Live rates.
 var (
 	hyperliquid = collector.Source{Name: "Hyperliquid", Fetch: exchange.FetchHyperliquid}
 
@@ -31,6 +37,51 @@ var (
 		{Name: "OKX", Fetch: exchange.FetchOKX},
 		{Name: "Bitget", Fetch: exchange.FetchBitget},
 		{Name: "Gate", Fetch: exchange.FetchGate},
+	}
+)
+
+// Past payments. The pauses keep us below the request limits.
+var (
+	hyperliquidHistory = history.Source{
+		Name:     "Hyperliquid",
+		Markets:  exchange.FetchHyperliquid,
+		Payments: exchange.FetchHyperliquidPayments,
+		PageSize: exchange.HyperliquidPageSize,
+		Pause:    3 * time.Second,
+	}
+
+	otherHistory = []history.Source{
+		{
+			Name:     "Binance",
+			Markets:  exchange.FetchBinance,
+			Payments: exchange.FetchBinancePayments,
+			PageSize: exchange.BinancePageSize,
+			Pause:    time.Second,
+		},
+		{
+			Name:          "Bybit",
+			Markets:       exchange.FetchBybit,
+			OlderPayments: exchange.FetchBybitPayments,
+			Pause:         newestFirstPause,
+		},
+		{
+			Name:          "OKX",
+			Markets:       exchange.FetchOKX,
+			OlderPayments: exchange.FetchOKXPayments,
+			Pause:         newestFirstPause,
+		},
+		{
+			Name:          "Bitget",
+			Markets:       exchange.FetchBitget,
+			OlderPayments: exchange.FetchBitgetPayments,
+			Pause:         newestFirstPause,
+		},
+		{
+			Name:          "Gate",
+			Markets:       exchange.FetchGate,
+			OlderPayments: exchange.FetchGatePayments,
+			Pause:         newestFirstPause,
+		},
 	}
 )
 
@@ -45,12 +96,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	db, err := store.Open(databasePath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
 	// ctx is cancelled when you press Ctrl + C or the system stops the app.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	cache := collector.NewCache(hyperliquid, others)
 	go cache.Run(ctx, refreshInterval)
+
+	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory)
+	go syncer.Run(ctx, historyInterval)
 
 	srv := &http.Server{
 		Addr:              address,

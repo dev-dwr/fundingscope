@@ -1,14 +1,20 @@
 package exchange
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"time"
 )
 
-const hyperliquidURL = "https://api.hyperliquid.xyz/info"
+const (
+	hyperliquidURL = "https://api.hyperliquid.xyz/info"
+
+	// HyperliquidPageSize is the most payments one call returns.
+	HyperliquidPageSize = 500
+)
 
 type hyperliquidMeta struct {
 	Universe []struct {
@@ -16,26 +22,52 @@ type hyperliquidMeta struct {
 		IsDelisted bool   `json:"isDelisted"`
 	} `json:"universe"`
 }
+
 type hyperliquidStats struct {
 	Funding      float64 `json:"funding,string"`
 	OpenInterest float64 `json:"openInterest,string"`
 	MarkPrice    float64 `json:"markPx,string"`
 }
 
+type hyperliquidPayment struct {
+	Rate float64 `json:"fundingRate,string"`
+	Time int64   `json:"time"` // milliseconds
+}
+
 // FetchHyperliquid returns the current markets from Hyperliquid.
 func FetchHyperliquid(ctx context.Context) ([]Market, error) {
-	body := strings.NewReader(`{"type":"metaAndAssetCtxs"}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hyperliquidURL, body)
-	if err != nil {
-		return nil, fmt.Errorf("create hyperliquid request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	data, err := send(req)
+	data, err := postHyperliquid(ctx, map[string]any{"type": "metaAndAssetCtxs"})
 	if err != nil {
 		return nil, fmt.Errorf("fetch hyperliquid: %w", err)
 	}
 	return parseHyperliquid(data)
+}
+
+// FetchHyperliquidPayments returns one page of payments made after the given
+// time, oldest first.
+func FetchHyperliquidPayments(ctx context.Context, contract string, after time.Time) ([]Payment, error) {
+	data, err := postHyperliquid(ctx, map[string]any{
+		"type":      "fundingHistory",
+		"coin":      contract,
+		"startTime": after.Add(time.Second).UnixMilli(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fetch hyperliquid payments: %w", err)
+	}
+	return parseHyperliquidPayments(data)
+}
+
+func postHyperliquid(ctx context.Context, request map[string]any) ([]byte, error) {
+	body, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("create request body: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hyperliquidURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return send(req)
 }
 
 // parseHyperliquid reads the answer of the "metaAndAssetCtxs" request.
@@ -53,9 +85,10 @@ func FetchHyperliquid(ctx context.Context) ([]Market, error) {
 // Both items use the same order, so stats[0] belongs to universe[0].
 // Funding is already an hourly rate, and open interest is in coins.
 func parseHyperliquid(data []byte) ([]Market, error) {
-	var meta hyperliquidMeta
-	var stats []hyperliquidStats
+	var meta hyperliquidMeta     // first item: coin names
+	var stats []hyperliquidStats // second item: numbers for each coin
 
+	// The two items have different types, so we give Go one target for each.
 	parts := []any{&meta, &stats}
 	if err := json.Unmarshal(data, &parts); err != nil {
 		return nil, fmt.Errorf("parse hyperliquid: %w", err)
@@ -71,9 +104,26 @@ func parseHyperliquid(data []byte) ([]Market, error) {
 		}
 		markets = append(markets, Market{
 			Symbol:          baseCoin(coin.Name),
+			Contract:        coin.Name,
 			HourlyRate:      stats[i].Funding,
-			OpenInterestUSD: stats[i].OpenInterest * stats[i].MarkPrice,
+			OpenInterestUSD: stats[i].OpenInterest * stats[i].MarkPrice, // coins to dollars
 		})
 	}
 	return markets, nil
+}
+
+func parseHyperliquidPayments(data []byte) ([]Payment, error) {
+	var items []hyperliquidPayment
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("parse hyperliquid payments: %w", err)
+	}
+
+	var payments []Payment
+	for _, item := range items {
+		payments = append(payments, Payment{
+			PaidAt: time.Unix(item.Time/1000, 0), // milliseconds to seconds
+			Rate:   item.Rate,
+		})
+	}
+	return payments, nil
 }

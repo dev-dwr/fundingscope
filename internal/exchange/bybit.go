@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const bybitURL = "https://api.bybit.com/v5/market/tickers?category=linear"
@@ -59,7 +61,52 @@ func parseBybit(data []byte) ([]Market, error) {
 			log.Printf("skip bybit %s: %v", r.Symbol, err)
 			continue
 		}
+		market.Contract = r.Symbol
 		markets = append(markets, market)
 	}
 	return markets, nil
+}
+
+const bybitPaymentsURL = "https://api.bybit.com/v5/market/funding/history"
+
+type bybitPaymentsResponse struct {
+	Code    int    `json:"retCode"`
+	Message string `json:"retMsg"`
+	Result  struct {
+		List []struct {
+			Rate float64 `json:"fundingRate,string"`
+			Time int64   `json:"fundingRateTimestamp,string"` // milliseconds
+		} `json:"list"`
+	} `json:"result"`
+}
+
+// FetchBybitPayments returns one page of older payments, newest first.
+func FetchBybitPayments(ctx context.Context, contract string, cursor Cursor) ([]Payment, error) {
+	query := url.Values{
+		"category": {"linear"},
+		"symbol":   {contract},
+		"endTime":  {strconv.FormatInt(cursor.Before.UnixMilli()-1, 10)},
+		"limit":    {"200"},
+	}
+	data, err := get(ctx, bybitPaymentsURL+"?"+query.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("fetch bybit payments: %w", err)
+	}
+	return parseBybitPayments(data)
+}
+
+func parseBybitPayments(data []byte) ([]Payment, error) {
+	var resp bybitPaymentsResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("parse bybit payments: %w", err)
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("bybit error %d: %s", resp.Code, resp.Message)
+	}
+
+	var payments []Payment
+	for _, item := range resp.Result.List {
+		payments = append(payments, Payment{PaidAt: time.Unix(item.Time/1000, 0), Rate: item.Rate})
+	}
+	return payments, nil
 }

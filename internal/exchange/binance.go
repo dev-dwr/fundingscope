@@ -5,15 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
+	"time"
 )
 
 const (
 	binanceRatesURL     = "https://fapi.binance.com/fapi/v1/premiumIndex"
 	binanceIntervalsURL = "https://fapi.binance.com/fapi/v1/fundingInfo"
+	binancePaymentsURL  = "https://fapi.binance.com/fapi/v1/fundingRate"
 
 	// binanceDefaultHours is used for coins missing from fundingInfo.
 	binanceDefaultHours = 8
+
+	// BinancePageSize is the most payments one call returns.
+	BinancePageSize = 1000
 )
 
 type binanceRate struct {
@@ -24,6 +30,11 @@ type binanceRate struct {
 type binanceInterval struct {
 	Symbol string `json:"symbol"`
 	Hours  int    `json:"fundingIntervalHours"`
+}
+
+type binancePayment struct {
+	Rate float64 `json:"fundingRate,string"`
+	Time int64   `json:"fundingTime"` // milliseconds
 }
 
 // FetchBinance returns the current USDT markets from Binance.
@@ -37,6 +48,22 @@ func FetchBinance(ctx context.Context) ([]Market, error) {
 		return nil, fmt.Errorf("fetch binance intervals: %w", err)
 	}
 	return parseBinance(rates, intervals)
+}
+
+// FetchBinancePayments returns one page of payments made after the given
+// time, oldest first.
+func FetchBinancePayments(ctx context.Context, contract string, after time.Time) ([]Payment, error) {
+	address := fmt.Sprintf("%s?symbol=%s&startTime=%d&limit=%d",
+		binancePaymentsURL,
+		url.QueryEscape(contract),
+		after.Add(time.Second).UnixMilli(),
+		BinancePageSize,
+	)
+	data, err := get(ctx, address)
+	if err != nil {
+		return nil, fmt.Errorf("fetch binance payments: %w", err)
+	}
+	return parseBinancePayments(data)
 }
 
 func parseBinance(ratesData, intervalsData []byte) ([]Market, error) {
@@ -70,7 +97,24 @@ func parseBinance(ratesData, intervalsData []byte) ([]Market, error) {
 			log.Printf("skip binance %s: %v", r.Symbol, err)
 			continue
 		}
+		market.Contract = r.Symbol
 		markets = append(markets, market)
 	}
 	return markets, nil
+}
+
+func parseBinancePayments(data []byte) ([]Payment, error) {
+	var items []binancePayment
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, fmt.Errorf("parse binance payments: %w", err)
+	}
+
+	var payments []Payment
+	for _, item := range items {
+		payments = append(payments, Payment{
+			PaidAt: time.Unix(item.Time/1000, 0), // milliseconds to seconds
+			Rate:   item.Rate,
+		})
+	}
+	return payments, nil
 }

@@ -8,7 +8,7 @@ func TestParseBybit(t *testing.T) {
 		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8"},
 		{"symbol": "BTCUSDT-26MAR27", "fundingRate": "", "fundingIntervalHour": ""}
 	]}}`)
-	want := Market{Symbol: "BTC", HourlyRate: 0.00001}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001}
 
 	// Act
 	got, err := parseBybit(data)

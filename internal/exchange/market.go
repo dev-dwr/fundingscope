@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dev-dwr/fundingscope/internal/funding"
 )
@@ -11,8 +12,22 @@ import (
 // Market is one coin on one exchange.
 type Market struct {
 	Symbol          string  // base coin, for example BTC or PEPE
+	Contract        string  // the exchange's own name, for example 1000PEPEUSDT
 	HourlyRate      float64 // fraction: 0.0001 means 0.01%
 	OpenInterestUSD float64 // only set for Hyperliquid
+}
+
+// Payment is one funding payment that really happened.
+type Payment struct {
+	PaidAt time.Time // full seconds
+	Rate   float64   // fraction for the whole payment, not per hour
+}
+
+// Cursor says where the next page of older payments starts. Each exchange
+// uses the field it needs.
+type Cursor struct {
+	Before time.Time // return only payments made before this time
+	Page   int       // page number, starting at 1
 }
 
 // newMarket builds a Market from a rate that covers the given hours.

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -61,6 +63,7 @@ func parseOKX(data []byte) ([]Market, error) {
 			log.Printf("skip okx %s: %v", r.Symbol, err)
 			continue
 		}
+		market.Contract = r.Symbol
 		markets = append(markets, market)
 	}
 	return markets, nil
@@ -78,4 +81,45 @@ func okxHours(current, next string) (int, error) {
 		return 0, fmt.Errorf("parse next funding time: %w", err)
 	}
 	return int((end - start) / millisecondsPerHour), nil
+}
+
+const okxPaymentsURL = "https://www.okx.com/api/v5/public/funding-rate-history"
+
+type okxPaymentsResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"msg"`
+	Data    []struct {
+		Rate float64 `json:"realizedRate,string"` // the rate that was really charged
+		Time int64   `json:"fundingTime,string"`  // milliseconds
+	} `json:"data"`
+}
+
+// FetchOKXPayments returns one page of older payments, newest first.
+func FetchOKXPayments(ctx context.Context, contract string, cursor Cursor) ([]Payment, error) {
+	query := url.Values{
+		"instId": {contract},
+		"after":  {strconv.FormatInt(cursor.Before.UnixMilli(), 10)}, // OKX: "after" means older
+		"limit":  {"100"},
+	}
+	data, err := get(ctx, okxPaymentsURL+"?"+query.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("fetch okx payments: %w", err)
+	}
+	return parseOKXPayments(data)
+}
+
+func parseOKXPayments(data []byte) ([]Payment, error) {
+	var resp okxPaymentsResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("parse okx payments: %w", err)
+	}
+	if resp.Code != "0" {
+		return nil, fmt.Errorf("okx error %s: %s", resp.Code, resp.Message)
+	}
+
+	var payments []Payment
+	for _, item := range resp.Data {
+		payments = append(payments, Payment{PaidAt: time.Unix(item.Time/1000, 0), Rate: item.Rate})
+	}
+	return payments, nil
 }
