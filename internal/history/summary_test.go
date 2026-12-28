@@ -53,6 +53,35 @@ func TestBuildRows_IgnoresRoundingErrors(t *testing.T) {
 	}
 }
 
+func TestBuildRows_CountsNegativeDays(t *testing.T) {
+	// Arrange: two negative days, one positive day, one day with no gap and
+	// one day with only a tiny rounding error below zero.
+	totals := []store.DailyTotal{
+		{Exchange: "Hyperliquid", Coin: "BTC", Day: 1, Rate: 0.5},
+		{Exchange: "Hyperliquid", Coin: "BTC", Day: 2, Rate: 0.5},
+		{Exchange: "Hyperliquid", Coin: "BTC", Day: 3, Rate: 0.5},
+		{Exchange: "Hyperliquid", Coin: "BTC", Day: 4, Rate: 0.5},
+		{Exchange: "Hyperliquid", Coin: "BTC", Day: 5, Rate: 0.5},
+		{Exchange: "Binance", Coin: "BTC", Day: 1, Rate: 0.25},
+		{Exchange: "Binance", Coin: "BTC", Day: 2, Rate: 0.25},
+		{Exchange: "Binance", Coin: "BTC", Day: 3, Rate: 0.75},
+		{Exchange: "Binance", Coin: "BTC", Day: 4, Rate: 0.5},
+		{Exchange: "Binance", Coin: "BTC", Day: 5, Rate: 0.5 - 1e-12},
+	}
+
+	// Act
+	rows := buildRows(totals, "Hyperliquid")
+
+	// Assert
+	if len(rows) != 1 {
+		t.Fatalf("got %d rows, want 1", len(rows))
+	}
+	quote := rows[0].Quotes["Binance"]
+	if quote.NegativeDays != 2 || quote.PositiveDays != 1 || quote.Days != 5 {
+		t.Errorf("got %+v, want 2 negative and 1 positive of 5 days", quote)
+	}
+}
+
 func TestBuildRows_OneBigDayDoesNotChangeTheTypicalGapMuch(t *testing.T) {
 	// Arrange: two normal days and one very big day.
 	totals := []store.DailyTotal{

@@ -6,6 +6,7 @@ export type Quote = {
   openInterestUsd?: number // missing when unknown
   typicalGap?: number // median of the daily gaps, only in past views
   positiveDays?: number // only in past views
+  negativeDays?: number // only in past views
   days?: number // only in past views
 }
 
@@ -41,10 +42,16 @@ export type BiggestGap = Quote & {
   exchange: ExchangeName
 }
 
-export type TypicalDay = Quote & {
+export type BestTrade = {
   exchange: ExchangeName
-  typicalGap: number
+  longHyperliquid: boolean // false means short Hyperliquid
+  profit: number // on a typical day, always above zero
+  profitDays?: number // days with a gap on the side of this trade
+  days?: number
 }
+
+// Smaller gaps are only rounding errors. The server uses the same limit.
+const MIN_GAP = 1e-9
 
 // Loading
 
@@ -155,7 +162,7 @@ export type SortColumn =
   | 'openInterest'
   | 'hyperliquid'
   | 'biggestGap'
-  | 'typicalDay'
+  | 'bestTrade'
   | ExchangeName
 
 export type Sort = {
@@ -234,8 +241,8 @@ function sortValue(
       const biggest = findBiggestGap(row, exchanges, minimum)
       return biggest ? Math.abs(biggest.gap) : null
     }
-    case 'typicalDay':
-      return findTypicalDay(row, exchanges, minimum)?.typicalGap ?? null
+    case 'bestTrade':
+      return findBestTrade(row, exchanges, minimum)?.profit ?? null
     default: {
       const quote = row.quotes[column]
       // Dimmed cells go last, like missing values.
@@ -263,19 +270,29 @@ export function findBiggestGap(
   return biggest
 }
 
-// The best exchange for long Hyperliquid and short the other exchange.
-export function findTypicalDay(
+// The exchange with the typical gap furthest from zero. A gap above zero earns
+// with long Hyperliquid, a gap below zero with short Hyperliquid.
+export function findBestTrade(
   row: Row,
   exchanges: ExchangeName[],
   minimum: number,
-): TypicalDay | null {
-  let best: TypicalDay | null = null
+): BestTrade | null {
+  let best: BestTrade | null = null
   for (const exchange of exchanges) {
     const quote = row.quotes[exchange]
     if (quote?.typicalGap === undefined) continue
     if (!isBigEnough(quote.openInterestUsd, minimum)) continue
-    if (best === null || quote.typicalGap > best.typicalGap) {
-      best = { ...quote, typicalGap: quote.typicalGap, exchange }
+
+    const profit = Math.abs(quote.typicalGap)
+    if (profit <= MIN_GAP || profit <= (best?.profit ?? 0)) continue
+
+    const longHyperliquid = quote.typicalGap > 0
+    best = {
+      exchange,
+      longHyperliquid,
+      profit,
+      profitDays: longHyperliquid ? quote.positiveDays : quote.negativeDays,
+      days: quote.days,
     }
   }
   return best
@@ -283,7 +300,7 @@ export function findTypicalDay(
 
 // Formatting
 
-export const TYPICAL_DAY_DIGITS = 4
+export const BEST_TRADE_DIGITS = 4
 
 const usd = new Intl.NumberFormat('en-US', {
   style: 'currency',

@@ -16,7 +16,7 @@ const (
 	// summaryAge is how long a summary stays in memory.
 	summaryAge = 5 * time.Minute
 
-	// minGap keeps rounding errors from counting as a positive gap.
+	// minGap keeps rounding errors from counting as a positive or negative gap.
 	minGap = 1e-9
 )
 
@@ -27,6 +27,7 @@ type Quote struct {
 	Gap          float64 `json:"gap"`        // Rate minus Hyperliquid's rate
 	TypicalGap   float64 `json:"typicalGap"` // median of the daily gaps
 	PositiveDays int     `json:"positiveDays"`
+	NegativeDays int     `json:"negativeDays"` // days with no gap are in neither count
 	Days         int     `json:"days"`
 }
 
@@ -150,6 +151,9 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 		quote.Days++
 		if gap > minGap {
 			quote.PositiveDays++
+		}
+		if gap < -minGap {
+			quote.NegativeDays++
 		}
 		quotes[total.Exchange] = quote
 

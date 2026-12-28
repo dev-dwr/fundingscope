@@ -10,7 +10,7 @@ Compare live and past crypto funding rates between Hyperliquid and other exchang
 - The gap between Hyperliquid and each exchange, and the biggest gap for each coin
 - Funding that was really paid in the last 8 hours, day, week, month or 3 months
 - The number of days when the gap was positive, for the week, month and 3 months
-- The gap on a typical day, to find gaps that last
+- The best trade for each coin on a typical day, long or short Hyperliquid
 - Open interest on all six exchanges
 - Search, sorting, favorites and a filter for small markets
 - One program to run, with no API keys and no database server to set up
@@ -47,13 +47,17 @@ go build ./cmd/fundingscope
 - **New payments:** they need some time to be saved, so a block or day is used only when it ended at least 2 hours ago. Until then you see the one before it. The note below the table shows the exact time.
 - **Gap:** the other exchange's rate minus Hyperliquid's. Green means the other exchange is higher, red means Hyperliquid is higher.
 - **Gap in the paid views:** a positive (green) gap means that long Hyperliquid and short the other exchange earned funding. The gap uses only the days that both exchanges have, so it can differ from the two totals.
-- **"5/7 days":** the gap was positive on 5 of the 7 days that both exchanges have.
-- **Typical day, long HL:** the best exchange for long Hyperliquid and short that exchange. For each exchange, the page puts the daily gaps in order and takes the middle one (the median), so one very big day changes it very little. The column shows the exchange with the highest value. For example, with +0.05% on Binance and -0.06% on Gate, it shows +0.05% Binance. A negative value means that no exchange paid for this trade on a typical day. Click the column name to put the best coins first, and check the days below the value: a coin with only a few shared days tells you little.
+- **"5/7 days" under a gap:** the gap was positive on 5 of the 7 days that both exchanges have.
+- **Best trade:** the exchange and direction that earned the most funding on a typical day. For each exchange, the page puts the daily gaps in order and takes the middle one (the median), so one very big day changes it very little. The column shows the exchange with the value furthest from zero:
+  - Above zero: long Hyperliquid (HL), short the other exchange.
+  - Below zero: short Hyperliquid, long the other exchange.
+
+  The profit is always shown as a positive number, in percent per day, before fees. For example, with +0.05% on Binance and -0.06% on Gate, it shows 0.0600% and "short HL, long Gate". Below it, "35/45 days" means that the gap was on the side of this trade on 35 of the 45 shared days. Days with no gap count for neither side. Click the column name to put the best coins first, and check the days: a coin with only a few shared days tells you little. A `-` means there is no data, no typical gap, or no exchange with enough open interest.
 - **"3 days" under a Hyperliquid total:** there are only 3 days of payments for that coin.
-- **Days** and **Typical day, long HL** are only shown for Week, Month and 3 Months.
+- **Days** and **Best trade** are only shown for Week, Month and 3 Months.
 - **`-`** means there is no data for that coin.
 - **Open interest:** the current value of all open positions on each exchange, in US dollars. Every long has a short, and we count only one side, so the numbers of all exchanges can be compared. Binance values take a few minutes to load after the start.
-- **Any size, $1M+, $5M+ and $20M+:** the minimum open interest. Small markets are harder to trade, and a trade needs two exchanges, so the filter checks both sides. A coin is shown only when Hyperliquid and at least one other exchange have at least that much. If another exchange has less, or its open interest is unknown, its cell is dimmed. Dimmed cells don't count in **Biggest gap** and **Typical day, long HL**, and they go last when you sort by that exchange. The filter uses the current open interest in all views. **Any size** shows everything. Your browser remembers your choice.
+- **Any size, $1M+, $5M+ and $20M+:** the minimum open interest. Small markets are harder to trade, and a trade needs two exchanges, so the filter checks both sides. A coin is shown only when Hyperliquid and at least one other exchange have at least that much. If another exchange has less, or its open interest is unknown, its cell is dimmed. Dimmed cells don't count in **Biggest gap** and **Best trade**, and they go last when you sort by that exchange. The filter uses the current open interest in all views. **Any size** shows everything. Your browser remembers your choice.
 
 ## Backtest
 
@@ -131,14 +135,14 @@ A block or day is used only when it ended at least 2 hours ago.
       "hyperliquid": 0.0012,
       "days": 7,
       "quotes": {
-        "Binance": { "rate": 0.0015, "gap": 0.0003, "typicalGap": 0.00004, "positiveDays": 5, "days": 7 }
+        "Binance": { "rate": 0.0015, "gap": 0.0003, "typicalGap": 0.00004, "positiveDays": 5, "negativeDays": 1, "days": 7 }
       }
     }
   ]
 }
 ```
 
-Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in that week. `from` and `to` are the start and end of the period. In a quote, `days` counts the days that both exchanges have, and `positiveDays` counts those with a positive gap. `typicalGap` is the median of the daily gaps on those shared days, so it is a fraction for one day.
+Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in that week. `from` and `to` are the start and end of the period. In a quote, `days` counts the days that both exchanges have, `positiveDays` counts those with a positive gap, and `negativeDays` those with a negative gap. A day with no gap is in neither count. `typicalGap` is the median of the daily gaps on those shared days, so it is a fraction for one day.
 
 `rows` is empty until the first payments are saved.
 

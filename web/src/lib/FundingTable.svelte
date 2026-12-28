@@ -1,7 +1,8 @@
 <script lang="ts">
   import {
+    BEST_TRADE_DIGITS,
+    findBestTrade,
     findBiggestGap,
-    findTypicalDay,
     formatGap,
     formatRate,
     formatUsd,
@@ -9,7 +10,6 @@
     isBigEnough,
     OPEN_INTEREST,
     sortRows,
-    TYPICAL_DAY_DIGITS,
     type ExchangeName,
     type Quote,
     type Row,
@@ -104,7 +104,7 @@
           {@render header('biggestGap', 'Biggest gap')}
         {/if}
         {#if view.days !== null}
-          {@render header('typicalDay', 'Typical day, long HL')}
+          {@render header('bestTrade', 'Best trade')}
         {/if}
       </tr>
     </thead>
@@ -169,14 +169,18 @@
             </td>
           {/if}
           {#if view.days !== null}
-            {@const typical = findTypicalDay(row, exchanges, minOpenInterest)}
+            {@const best = findBestTrade(row, exchanges, minOpenInterest)}
             <td>
-              {#if typical}
-                <span class={gapDirection(typical.typicalGap, TYPICAL_DAY_DIGITS)}>
-                  {formatGap(typical.typicalGap, TYPICAL_DAY_DIGITS)}
+              {#if best}
+                {formatRate(best.profit, BEST_TRADE_DIGITS)}
+                <span class="exchange">
+                  {#if best.longHyperliquid}
+                    long HL, short {best.exchange}
+                  {:else}
+                    short HL, long {best.exchange}
+                  {/if}
                 </span>
-                <span class="exchange">{typical.exchange}</span>
-                {@render positiveDays(typical)}
+                <span class="days">{best.profitDays}/{best.days} days</span>
               {:else}
                 <span class="missing">-</span>
               {/if}

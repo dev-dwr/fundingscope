@@ -75,7 +75,7 @@
     historyFailed = false
     const { column } = sort
     const missing =
-      (next.days === null && column === 'typicalDay') ||
+      (next.days === null && column === 'bestTrade') ||
       (next === OPEN_INTEREST &&
         (column === 'hyperliquid' || column === 'biggestGap'))
     if (missing) {
@@ -218,7 +218,7 @@
   {#if showTable && minOpenInterest > 0}
     <p class="note">
       Dimmed cells are below the minimum open interest, or their open interest
-      is unknown. They don’t count in the biggest gap or the typical day.
+      is unknown. They don’t count in the biggest gap or the best trade.
     </p>
   {/if}
 
@@ -230,8 +230,9 @@
       {#if view.days !== null}
         “5/7 days” means the gap was positive on 5 of the 7 days that both
         exchanges have. The gap uses only those shared days, so it can differ
-        from the two totals. “Typical day, long HL” shows the exchange with the
-        highest typical daily gap.
+        from the two totals. “Best trade” shows the exchange with
+        the typical daily gap furthest from zero, the direction that earned
+        funding, and the days with a gap on that side.
       {/if}
     </p>
   {/if}
