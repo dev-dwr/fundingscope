@@ -4,16 +4,12 @@
   import {
     addOpenInterest,
     formatDates,
-    HOURLY,
     LIVE,
     loadHistory,
     loadSnapshot,
-    PAST_TOTAL,
-    PERIODS,
     searchRows,
     VIEWS,
     type History,
-    type PastDays,
     type Period,
     type Snapshot,
     type Sort,
@@ -33,7 +29,6 @@
 
   let search = $state('')
   let sort = $state.raw<Sort>({ column: 'openInterest', descending: true })
-  let period = $state.raw<Period>(HOURLY)
   let favorites = $state.raw(loadFavorites())
   let favoritesOnly = $state(false)
 
@@ -71,15 +66,15 @@
 
   // Leaving a view cancels its request, so a late answer is never used.
   $effect(() => {
-    const { pastDays } = view
-    if (pastDays === null) return
+    const { period } = view
+    if (period === null) return
 
     const controller = new AbortController()
     const { signal } = controller
 
-    async function refreshHistory(days: PastDays) {
+    async function refreshHistory(period: Period) {
       try {
-        const loaded = await loadHistory(days, signal)
+        const loaded = await loadHistory(period, signal)
         if (signal.aborted) return
         history = loaded
         historyFailed = false
@@ -90,11 +85,8 @@
       }
     }
 
-    refreshHistory(pastDays)
-    const timer = setInterval(
-      () => refreshHistory(pastDays),
-      HISTORY_REFRESH_MS,
-    )
+    refreshHistory(period)
+    const timer = setInterval(() => refreshHistory(period), HISTORY_REFRESH_MS)
     return () => {
       clearInterval(timer)
       controller.abort()
@@ -123,8 +115,7 @@
   <header>
     <h1>Fundingscope</h1>
     <p>
-      Funding rates across exchanges. The small number is the gap against
-      Hyperliquid.
+      {view.about} The small number is the gap against Hyperliquid.
       {#if isLive && snapshot}
         Updated at {new Date(snapshot.updatedAt).toLocaleTimeString()}.
       {/if}
@@ -154,19 +145,6 @@
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
       </label>
-      {#if isLive}
-        <div class="switch periods" role="group" aria-label="Period">
-          {#each PERIODS as option (option.label)}
-            <button
-              type="button"
-              aria-pressed={period === option}
-              onclick={() => (period = option)}
-            >
-              {option.label}
-            </button>
-          {/each}
-        </div>
-      {/if}
     {/if}
   </div>
 
@@ -188,8 +166,7 @@
     <FundingTable
       {rows}
       {exchanges}
-      period={isLive ? period : PAST_TOTAL}
-      pastDays={view.pastDays}
+      {view}
       bind:sort
       {favorites}
       onToggleFavorite={toggleFavorite}
@@ -205,19 +182,16 @@
     <p>Loading past funding...</p>
   {/if}
 
-  {#if isLive && snapshot && period !== HOURLY}
+  {#if history && showTable}
     <p class="note">
-      This is an estimate: the current hourly rate times {period.hours.toLocaleString(
-        'en-US',
-      )} hours. Real rates change often, and fees are not included.
-    </p>
-  {:else if history && showTable}
-    <p class="note">
-      {formatDates(history)}, full days in UTC. These are payments that were
-      really made. A positive gap means that long Hyperliquid and short the
-      other exchange earned funding. Fees are not included. “5/7 days” means
-      the gap was positive on 5 of the 7 days that both exchanges have. The gap
-      uses only those shared days, so it can differ from the two totals.
+      {formatDates(history)}. These are payments that were really made. A
+      positive gap means that long Hyperliquid and short the other exchange
+      earned funding. Fees are not included.
+      {#if view.days !== null}
+        “5/7 days” means the gap was positive on 5 of the 7 days that both
+        exchanges have. The gap uses only those shared days, so it can differ
+        from the two totals.
+      {/if}
     </p>
   {/if}
 </main>
@@ -259,6 +233,7 @@
 
   .switch {
     display: flex;
+    flex-wrap: wrap;
     padding: 0.2rem;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -281,10 +256,6 @@
   .switch button[aria-pressed='true'] {
     background: var(--line);
     color: var(--text);
-  }
-
-  .periods {
-    margin-left: auto;
   }
 
   .warning {

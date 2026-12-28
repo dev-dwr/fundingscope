@@ -23,14 +23,14 @@ export type Snapshot = {
   rows: Row[]
 }
 
-export type PastDays = 7 | 30
+export type Period = '8h' | 'day' | 'week' | 'month' | '3months'
 
 export type HistoryRow = Omit<Row, 'openInterestUsd'>
 
 export type History = {
-  days: PastDays
+  period: Period
   from: string
-  to: string // midnight after the last day
+  to: string // the end, so midnight after the last day
   exchanges: ExchangeName[]
   rows: HistoryRow[]
 }
@@ -46,10 +46,10 @@ export function loadSnapshot(): Promise<Snapshot> {
 }
 
 export function loadHistory(
-  days: PastDays,
+  period: Period,
   signal: AbortSignal,
 ): Promise<History> {
-  return loadJson(`/api/history?days=${days}`, signal)
+  return loadJson(`/api/history?period=${period}`, signal)
 }
 
 async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -64,15 +64,57 @@ async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export type View = {
   label: string
-  pastDays: PastDays | null
+  period: Period | null // null means live rates
+  digits: number
+  days: number | null // only in views where counting days is useful
+  about: string
 }
 
-export const LIVE: View = { label: 'Live', pastDays: null }
+export const LIVE: View = {
+  label: 'Live',
+  period: null,
+  digits: 5,
+  days: null,
+  about: 'Current funding rates per hour.',
+}
 
 export const VIEWS: View[] = [
   LIVE,
-  { label: 'Past 7 days', pastDays: 7 },
-  { label: 'Past 30 days', pastDays: 30 },
+  {
+    label: '8 Hours',
+    period: '8h',
+    digits: 4,
+    days: null,
+    about: 'Funding paid in the last full block of 8 hours.',
+  },
+  {
+    label: 'Day',
+    period: 'day',
+    digits: 4,
+    days: null,
+    about: 'Funding paid in the last full day.',
+  },
+  {
+    label: 'Week',
+    period: 'week',
+    digits: 3,
+    days: 7,
+    about: 'Funding paid in the last 7 full days.',
+  },
+  {
+    label: 'Month',
+    period: 'month',
+    digits: 3,
+    days: 30,
+    about: 'Funding paid in the last 30 full days.',
+  },
+  {
+    label: '3 Months',
+    period: '3months',
+    digits: 3,
+    days: 90,
+    about: 'Funding paid in the last 90 full days.',
+  },
 ]
 
 export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
@@ -82,27 +124,6 @@ export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
     openInterestUsd: byCoin.get(row.coin) ?? null,
   }))
 }
-
-// Periods
-
-export type Period = {
-  label: string
-  hours: number
-  digits: number
-}
-
-export const HOURLY: Period = { label: 'Hourly', hours: 1, digits: 5 }
-
-export const PERIODS: Period[] = [
-  HOURLY,
-  { label: '8 Hours', hours: 8, digits: 4 },
-  { label: 'Day', hours: 24, digits: 4 },
-  { label: 'Week', hours: 24 * 7, digits: 3 },
-  { label: 'Year', hours: 24 * 365, digits: 2 },
-]
-
-// Past totals already cover the whole time, so they are not multiplied by hours.
-export const PAST_TOTAL: Period = { label: 'Total', hours: 1, digits: 3 }
 
 // Search and sorting
 
@@ -191,38 +212,47 @@ export function formatUsd(value: number): string {
   return usd.format(value)
 }
 
-export function formatRate(hourly: number, period: Period): string {
-  return `${toPercent(hourly, period).toFixed(period.digits)}%`
+export function formatRate(rate: number, digits: number): string {
+  return `${toPercent(rate, digits).toFixed(digits)}%`
 }
 
-export function formatGap(hourly: number, period: Period): string {
-  const sign = toPercent(hourly, period) > 0 ? '+' : ''
-  return sign + formatRate(hourly, period)
+export function formatGap(gap: number, digits: number): string {
+  const sign = toPercent(gap, digits) > 0 ? '+' : ''
+  return sign + formatRate(gap, digits)
 }
 
 export function gapDirection(
-  hourly: number,
-  period: Period,
+  gap: number,
+  digits: number,
 ): 'higher' | 'lower' | 'same' {
-  const percent = toPercent(hourly, period)
+  const percent = toPercent(gap, digits)
   if (percent > 0) return 'higher'
   if (percent < 0) return 'lower'
   return 'same'
 }
 
-const utcDay = new Intl.DateTimeFormat('en-US', {
+const utcDay = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeZone: 'UTC',
 })
 
+const utcTime = new Intl.DateTimeFormat('en-GB', {
+  timeStyle: 'short',
+  timeZone: 'UTC',
+})
+
 export function formatDates(history: History): string {
-  const lastMoment = new Date(history.to).getTime() - 1
-  return utcDay.formatRange(new Date(history.from), lastMoment)
+  const from = new Date(history.from)
+  const to = new Date(history.to)
+  if (history.period === '8h') {
+    return `${utcDay.format(from)}, ${utcTime.format(from)} to ${utcTime.format(to)} UTC`
+  }
+  const lastMoment = to.getTime() - 1
+  return `${utcDay.formatRange(from, lastMoment)} UTC`
 }
 
-// The API sends fractions, so an hourly 0.0000125 becomes 0.00125% per hour.
-function toPercent(hourly: number, period: Period): number {
-  const percent = hourly * period.hours * 100
-  const rounded = Number(percent.toFixed(period.digits))
+// The API sends fractions, so 0.0000125 becomes 0.00125%.
+function toPercent(fraction: number, digits: number): number {
+  const rounded = Number((fraction * 100).toFixed(digits))
   return rounded === 0 ? 0 : rounded // turns -0 into 0
 }

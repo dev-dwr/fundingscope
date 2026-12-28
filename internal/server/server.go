@@ -17,9 +17,9 @@ type SnapshotReader interface {
 	Snapshot() collector.Snapshot
 }
 
-// HistoryReader gives the funding that was paid in the last full days.
+// HistoryReader gives the funding that was paid in a period.
 type HistoryReader interface {
-	Summary(ctx context.Context, days int) (history.Summary, error)
+	Summary(ctx context.Context, period history.Period) (history.Summary, error)
 }
 
 // New returns a handler with the API and the web page.
@@ -48,18 +48,13 @@ func handleFunding(rates SnapshotReader) http.HandlerFunc {
 
 func handleHistory(past HistoryReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var days int
-		switch r.URL.Query().Get("days") {
-		case "7":
-			days = 7
-		case "30":
-			days = 30
-		default:
-			http.Error(w, "days must be 7 or 30", http.StatusBadRequest)
+		period := history.Period(r.URL.Query().Get("period"))
+		if !period.Valid() {
+			http.Error(w, "period must be 8h, day, week, month or 3months", http.StatusBadRequest)
 			return
 		}
 
-		summary, err := past.Summary(r.Context(), days)
+		summary, err := past.Summary(r.Context(), period)
 		if err != nil {
 			log.Printf("read history: %v", err)
 			http.Error(w, "could not load the history", http.StatusInternalServerError)

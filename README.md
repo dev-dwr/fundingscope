@@ -8,8 +8,8 @@ Compare live and past crypto funding rates between Hyperliquid and other exchang
 
 - Live rates from Hyperliquid, Binance, Bybit, OKX, Bitget and Gate
 - The gap between Hyperliquid and each exchange, and the biggest gap for each coin
-- Hourly, 8 hour, day, week and year view
-- Funding that was really paid in the past 7 or 30 days, with the number of days when the gap was positive
+- Funding that was really paid in the last 8 hours, day, week, month or 3 months
+- The number of days when the gap was positive, for the week, month and 3 months
 - Search, sorting and favorites
 - One program to run, with no API keys and no database server to set up
 
@@ -38,13 +38,16 @@ go build ./cmd/fundingscope
 
 ## How to read the page
 
-- **Rate:** exchanges pay every 1, 4 or 8 hours, so each rate is first changed to an hourly rate. That makes them easy to compare.
+- **Live:** the current rate per hour. Exchanges pay every 1, 4 or 8 hours, so each rate is first changed to an hourly rate. That makes them easy to compare. It can still change before it is paid.
+- **8 Hours, Day, Week, Month and 3 Months:** the total of all payments that were really made in that time, in percent. Fees are not included.
+- **8 Hours:** the last full block of 8 hours. Blocks end at 00:00, 08:00 and 16:00 UTC, so all 1, 4 and 8 hour payments fit in one.
+- **Day, Week, Month and 3 Months:** the last 1, 7, 30 and 90 full UTC days. Today is not included.
+- **New payments:** they need some time to be saved, so a block or day is used only when it ended at least 2 hours ago. Until then you see the one before it. The note below the table shows the exact time.
 - **Gap:** the other exchange's rate minus Hyperliquid's. Green means the other exchange is higher, red means Hyperliquid is higher.
-- **8 hours, day, week and year:** the current hourly rate multiplied by the number of hours. This is an estimate, not past data.
-- **Past 7 days and past 30 days:** the total of all payments that were really made, in percent. Only full UTC days count, so today is not included. Fees are not included.
-- **Gap in the past views:** a positive (green) gap means that long Hyperliquid and short the other exchange earned funding. The gap uses only the days that both exchanges have, so it can differ from the two totals.
+- **Gap in the paid views:** a positive (green) gap means that long Hyperliquid and short the other exchange earned funding. The gap uses only the days that both exchanges have, so it can differ from the two totals.
 - **"5/7 days":** the gap was positive on 5 of the 7 days that both exchanges have.
 - **"3 days" under a Hyperliquid total:** there are only 3 days of payments for that coin.
+- **Days** are only shown for Week, Month and 3 Months.
 - **`-`** means there is no data for that coin.
 
 ## API
@@ -72,13 +75,23 @@ Rates are hourly fractions, so `0.0000125` means 0.00125% per hour. `openInteres
 
 The API answers with status 503 until the first rates are loaded.
 
-`GET /api/history?days=7` returns the funding paid in the last 7 full UTC days. `days` must be 7 or 30, other values get status 400.
+`GET /api/history?period=week` returns the funding that was really paid in a period. Other values of `period` get status 400.
+
+| `period` | Time |
+|---|---|
+| `8h` | The last full block of 8 hours, ending at 00:00, 08:00 or 16:00 UTC |
+| `day` | The last full UTC day |
+| `week` | The last 7 full UTC days |
+| `month` | The last 30 full UTC days |
+| `3months` | The last 90 full UTC days |
+
+A block or day is used only when it ended at least 2 hours ago.
 
 ```json
 {
-  "days": 7,
-  "from": "2026-12-20T00:00:00Z",
-  "to": "2026-12-27T00:00:00Z",
+  "period": "week",
+  "from": "2026-12-21T00:00:00Z",
+  "to": "2026-12-28T00:00:00Z",
   "exchanges": ["Binance", "Bybit", "OKX", "Bitget", "Gate"],
   "rows": [
     {
@@ -93,7 +106,7 @@ The API answers with status 503 until the first rates are loaded.
 }
 ```
 
-Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in 7 days. `to` is the midnight after the last day. In a quote, `days` counts the days that both exchanges have, and `positiveDays` counts those with a positive gap.
+Rates and gaps are fractions for the whole time, not hourly, so `0.0012` means 0.12% in that week. `from` and `to` are the start and end of the period. In a quote, `days` counts the days that both exchanges have, and `positiveDays` counts those with a positive gap.
 
 `rows` is empty until the first payments are saved.
 
@@ -150,6 +163,7 @@ The tests use sample data, so they don't call any exchange.
 - [x] Live rates from six exchanges
 - [x] Web page
 - [x] History of real funding payments
+- [x] Paid funding for 8 hours, day, week, month and 3 months
 - [ ] Open interest for the other exchanges
 - [ ] Docker image and ready program files
 

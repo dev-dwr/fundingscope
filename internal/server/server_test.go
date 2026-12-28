@@ -29,11 +29,11 @@ type fakeHistory struct {
 	err error
 }
 
-func (f fakeHistory) Summary(_ context.Context, days int) (history.Summary, error) {
+func (f fakeHistory) Summary(_ context.Context, period history.Period) (history.Summary, error) {
 	if f.err != nil {
 		return history.Summary{}, f.err
 	}
-	return history.Summary{Days: days, Rows: []history.Row{{Coin: "BTC"}}}, nil
+	return history.Summary{Period: period, Rows: []history.Row{{Coin: "BTC"}}}, nil
 }
 
 // fakePage is a small web page that lives only in memory.
@@ -82,7 +82,7 @@ func TestFunding_StillLoading(t *testing.T) {
 
 func TestHistory(t *testing.T) {
 	// Arrange
-	request := httptest.NewRequest(http.MethodGet, "/api/history?days=7", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/history?period=week", nil)
 	response := httptest.NewRecorder()
 
 	// Act
@@ -96,14 +96,14 @@ func TestHistory(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
 		t.Fatalf("response is not valid JSON: %v", err)
 	}
-	if got.Days != 7 || len(got.Rows) != 1 || got.Rows[0].Coin != "BTC" {
-		t.Errorf("got %+v, want 7 days with only BTC", got)
+	if got.Period != history.Week || len(got.Rows) != 1 || got.Rows[0].Coin != "BTC" {
+		t.Errorf("got %+v, want a week with only BTC", got)
 	}
 }
 
-func TestHistory_WrongDays(t *testing.T) {
+func TestHistory_WrongPeriod(t *testing.T) {
 	// Arrange
-	request := httptest.NewRequest(http.MethodGet, "/api/history?days=8", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/history?period=year", nil)
 	response := httptest.NewRecorder()
 
 	// Act
@@ -118,7 +118,7 @@ func TestHistory_WrongDays(t *testing.T) {
 func TestHistory_ErrorHidesDetails(t *testing.T) {
 	// Arrange
 	past := fakeHistory{err: errors.New("secret details")}
-	request := httptest.NewRequest(http.MethodGet, "/api/history?days=30", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/history?period=month", nil)
 	response := httptest.NewRecorder()
 
 	// Act

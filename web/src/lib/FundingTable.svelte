@@ -7,19 +7,17 @@
     gapDirection,
     sortRows,
     type ExchangeName,
-    type PastDays,
-    type Period,
     type Quote,
     type Row,
     type Sort,
     type SortColumn,
+    type View,
   } from './funding'
 
   type Props = {
     rows: Row[]
     exchanges: ExchangeName[]
-    period: Period
-    pastDays: PastDays | null
+    view: View
     sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
@@ -28,8 +26,7 @@
   let {
     rows,
     exchanges,
-    period,
-    pastDays,
+    view,
     sort = $bindable(),
     favorites,
     onToggleFavorite,
@@ -64,7 +61,7 @@
 {/snippet}
 
 {#snippet positiveDays(quote: Quote)}
-  {#if quote.days !== undefined}
+  {#if view.days !== null}
     <span class="days">{quote.positiveDays}/{quote.days} days</span>
   {/if}
 {/snippet}
@@ -108,8 +105,8 @@
             {/if}
           </td>
           <td>
-            {formatRate(row.hyperliquid, period)}
-            {#if pastDays && row.days !== undefined && row.days < pastDays}
+            {formatRate(row.hyperliquid, view.digits)}
+            {#if view.days !== null && row.days !== undefined && row.days < view.days}
               <span class="days">
                 {row.days} {row.days === 1 ? 'day' : 'days'}
               </span>
@@ -119,9 +116,9 @@
             {@const quote = row.quotes[exchange]}
             <td>
               {#if quote}
-                {formatRate(quote.rate, period)}
-                <span class="gap {gapDirection(quote.gap, period)}">
-                  {formatGap(quote.gap, period)}
+                {formatRate(quote.rate, view.digits)}
+                <span class="gap {gapDirection(quote.gap, view.digits)}">
+                  {formatGap(quote.gap, view.digits)}
                 </span>
                 {@render positiveDays(quote)}
               {:else}
@@ -131,8 +128,8 @@
           {/each}
           <td>
             {#if biggest}
-              <span class={gapDirection(biggest.gap, period)}>
-                {formatGap(biggest.gap, period)}
+              <span class={gapDirection(biggest.gap, view.digits)}>
+                {formatGap(biggest.gap, view.digits)}
               </span>
               <span class="exchange">{biggest.exchange}</span>
               {@render positiveDays(biggest)}

@@ -38,9 +38,9 @@ type Row struct {
 	Quotes      map[string]Quote `json:"quotes"` // key is the exchange name
 }
 
-// Summary is the paid funding for all coins in the last full UTC days.
+// Summary is the paid funding for all coins in one period.
 type Summary struct {
-	Days      int       `json:"days"`
+	Period    Period    `json:"period"`
 	From      time.Time `json:"from"`
 	To        time.Time `json:"to"`
 	Exchanges []string  `json:"exchanges"`
@@ -59,7 +59,7 @@ type Reader struct {
 	exchanges   []string
 
 	mu    sync.Mutex
-	saved map[int]savedSummary // key is the number of days
+	saved map[Period]savedSummary
 }
 
 // NewReader creates a Reader that compares the others with Hyperliquid.
@@ -72,36 +72,35 @@ func NewReader(db *store.Store, hyperliquid Source, others []Source) *Reader {
 		store:       db,
 		hyperliquid: hyperliquid.Name,
 		exchanges:   exchanges,
-		saved:       make(map[int]savedSummary),
+		saved:       make(map[Period]savedSummary),
 	}
 }
 
-// Summary returns the funding paid in the last full UTC days. Today is not
-// included. Results stay in memory for a few minutes.
-func (r *Reader) Summary(ctx context.Context, days int) (Summary, error) {
+// Summary returns the funding paid in a valid period. Results stay in memory
+// for a few minutes.
+func (r *Reader) Summary(ctx context.Context, period Period) (Summary, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if saved, ok := r.saved[days]; ok && time.Since(saved.loadedAt) < summaryAge {
+	if saved, ok := r.saved[period]; ok && time.Since(saved.loadedAt) < summaryAge {
 		return saved.summary, nil
 	}
 
 	now := time.Now()
-	to := now.UTC().Truncate(24 * time.Hour) // the last UTC midnight
-	from := to.AddDate(0, 0, -days)
+	from, to := timeRange(period, now)
 	totals, err := r.store.DailyTotals(ctx, from, to)
 	if err != nil {
-		return Summary{}, fmt.Errorf("load %d days of history: %w", days, err)
+		return Summary{}, fmt.Errorf("load %s history: %w", period, err)
 	}
 
 	summary := Summary{
-		Days:      days,
+		Period:    period,
 		From:      from,
 		To:        to,
 		Exchanges: r.exchanges,
 		Rows:      buildRows(totals, r.hyperliquid),
 	}
-	r.saved[days] = savedSummary{summary: summary, loadedAt: now}
+	r.saved[period] = savedSummary{summary: summary, loadedAt: now}
 	return summary, nil
 }
 

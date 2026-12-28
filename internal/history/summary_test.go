@@ -53,14 +53,14 @@ func TestBuildRows_IgnoresRoundingErrors(t *testing.T) {
 	}
 }
 
-func TestSummary_DoesNotIncludeToday(t *testing.T) {
-	// Arrange: one payment at the last midnight and one just after it.
+func TestSummary_DoesNotIncludePaymentsAfterTheEnd(t *testing.T) {
+	// Arrange: one payment at the end of the week and one just after it.
 	ctx := context.Background()
 	db := openTestStore(t)
-	midnight := time.Now().UTC().Truncate(24 * time.Hour)
+	_, end := timeRange(Week, time.Now())
 	err := db.Save(ctx, []store.Payment{
-		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: midnight, Rate: 0.25},
-		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: midnight.Add(time.Second), Rate: 0.5},
+		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: end, Rate: 0.25},
+		{Exchange: "Hyperliquid", Coin: "BTC", PaidAt: end.Add(time.Second), Rate: 0.5},
 	})
 	if err != nil {
 		t.Fatalf("save test payments: %v", err)
@@ -68,7 +68,7 @@ func TestSummary_DoesNotIncludeToday(t *testing.T) {
 	reader := NewReader(db, Source{Name: "Hyperliquid"}, nil)
 
 	// Act
-	got, err := reader.Summary(ctx, 7)
+	got, err := reader.Summary(ctx, Week)
 
 	// Assert
 	if err != nil {
