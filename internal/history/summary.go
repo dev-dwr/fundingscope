@@ -160,7 +160,7 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 	for key, gaps := range dailyGaps {
 		quotes := byCoin[key.coin].Quotes
 		quote := quotes[key.exchange]
-		quote.TypicalGap = median(gaps)
+		quote.TypicalGap = funding.Median(gaps)
 		quotes[key.exchange] = quote
 	}
 
@@ -172,15 +172,4 @@ func buildRows(totals []store.DailyTotal, hyperliquid string) []Row {
 		return strings.Compare(a.Coin, b.Coin)
 	})
 	return rows
-}
-
-// median returns the middle value, or the average of the two middle values
-// when the number of values is even. It needs at least one value.
-func median(values []float64) float64 {
-	sorted := slices.Sorted(slices.Values(values))
-	middle := len(sorted) / 2
-	if len(sorted)%2 == 1 {
-		return sorted[middle]
-	}
-	return (sorted[middle-1] + sorted[middle]) / 2
 }

@@ -55,6 +55,33 @@ go build ./cmd/fundingscope
 - **Open interest:** the current value of all open positions on each exchange, in US dollars. Every long has a short, and we count only one side, so the numbers of all exchanges can be compared. Binance values take a few minutes to load after the start.
 - **Any size, $1M+, $5M+ and $20M+:** the minimum open interest. Small markets are harder to trade, and a trade needs two exchanges, so the filter checks both sides. A coin is shown only when Hyperliquid and at least one other exchange have at least that much. If another exchange has less, or its open interest is unknown, its cell is dimmed. Dimmed cells don't count in **Biggest gap** and **Typical day, long HL**, and they go last when you sort by that exchange. The filter uses the current open interest in all views. **Any size** shows everything. Your browser remembers your choice.
 
+## Backtest
+
+The backtest tests a simple idea with the saved payments: open one long and one short, leave them, and earn funding. Start the program, wait until it has loaded its history and the open interest, and then run this from the main folder:
+
+```
+go run ./cmd/backtest
+```
+
+The only flag is `-cost`, the cost in percent for opening and closing both sides together. The default is `0.20`.
+
+**The rule:** a pair is one coin on one exchange, compared with Hyperliquid (HL). All full UTC days are split into two halves. If the number of days is odd, the second half gets the extra day. The daily gaps (the other rate minus Hyperliquid's) of the first half are added up:
+
+- Above zero: long Hyperliquid, short the other exchange.
+- Below zero: short Hyperliquid, long the other exchange.
+
+This direction is held for the whole second half and never changes. The cost is paid once.
+
+Pairs with missing days are skipped, and so are pairs with less than $20M open interest on either side. Open interest comes from the running program, so it is today's value, not the value of the past days.
+
+**The table** shows the 10 pairs that earned the most in the first half. Each coin is shown once, with its best exchange in the first half.
+
+- **First half:** the result before costs. The direction was picked from these same days, so it is always positive. Only the second half is a real test.
+- **Second half after costs:** the result of holding that direction, minus the cost.
+- **Days with a profit:** `32/45` means that 32 of the 45 days in the second half earned funding, before costs.
+
+Results are in percent of the size of one side. Price differences, slippage and liquidations are not included. This is one test on a short time, so it is a first hint, not proof. Coins that were removed from an exchange are missing, which can make the results look better than they were.
+
 ## API
 
 `GET /api/funding` returns the latest rates:
@@ -129,11 +156,13 @@ Past payments are saved in a SQLite file, `data/funding.db`. The server looks fo
 | Folder | What it does |
 |---|---|
 | `cmd/fundingscope` | Starts the program |
+| `cmd/backtest` | Runs the backtest in the terminal |
 | `internal/exchange` | Gets the rates, one file per exchange |
 | `internal/collector` | Loads all exchanges and keeps the latest rates |
 | `internal/funding` | Rate and gap math |
 | `internal/store` | Saves past payments in the SQLite file |
 | `internal/history` | Loads missing payments and adds them up for the past views |
+| `internal/backtest` | Picks a direction in the first half of the days and tests it in the second |
 | `internal/server` | The API and the web page |
 | `web` | The page, made with Svelte and TypeScript |
 

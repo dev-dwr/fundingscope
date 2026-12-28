@@ -52,6 +52,32 @@ func TestGap(t *testing.T) {
 	}
 }
 
+func TestMedian_OddNumberOfDays(t *testing.T) {
+	// Arrange
+	gaps := []float64{0.75, -0.5, 0.25}
+
+	// Act
+	got := Median(gaps)
+
+	// Assert
+	if got != 0.25 {
+		t.Errorf("got %v, want 0.25", got)
+	}
+}
+
+func TestMedian_EvenNumberOfDays(t *testing.T) {
+	// Arrange: the two middle values are 0.25 and 0.75.
+	gaps := []float64{0.75, -0.5, 2, 0.25}
+
+	// Act
+	got := Median(gaps)
+
+	// Assert
+	if got != 0.5 {
+		t.Errorf("got %v, want 0.5", got)
+	}
+}
+
 func almostEqual(a, b float64) bool {
 	return math.Abs(a-b) < 1e-12
 }

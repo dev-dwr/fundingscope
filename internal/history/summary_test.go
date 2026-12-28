@@ -76,32 +76,6 @@ func TestBuildRows_OneBigDayDoesNotChangeTheTypicalGapMuch(t *testing.T) {
 	}
 }
 
-func TestMedian_OddNumberOfDays(t *testing.T) {
-	// Arrange
-	gaps := []float64{0.75, -0.5, 0.25}
-
-	// Act
-	got := median(gaps)
-
-	// Assert
-	if got != 0.25 {
-		t.Errorf("got %v, want 0.25", got)
-	}
-}
-
-func TestMedian_EvenNumberOfDays(t *testing.T) {
-	// Arrange: the two middle values are 0.25 and 0.75.
-	gaps := []float64{0.75, -0.5, 2, 0.25}
-
-	// Act
-	got := median(gaps)
-
-	// Assert
-	if got != 0.5 {
-		t.Errorf("got %v, want 0.5", got)
-	}
-}
-
 func TestSummary_DoesNotIncludePaymentsAfterTheEnd(t *testing.T) {
 	// Arrange: one payment at the end of the week and one just after it.
 	ctx := context.Background()
