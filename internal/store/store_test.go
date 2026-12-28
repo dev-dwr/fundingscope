@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,45 +32,6 @@ func TestSave_SkipsDuplicates(t *testing.T) {
 	}
 	if len(totals) != 1 || totals[0].Rate != 0.25 {
 		t.Errorf("got %+v, want one total of 0.25", totals)
-	}
-}
-
-func TestFirstPaidAt(t *testing.T) {
-	// Arrange: the oldest payment of all is on another exchange.
-	ctx := context.Background()
-	store := openTestStore(t)
-	saveBTC(t, store, tuesday, 0.5)
-	saveBTC(t, store, monday, 0.25)
-	older := Payment{Exchange: "Bybit", Coin: "BTC", PaidAt: monday.Add(-time.Hour), Rate: 0.25}
-	if err := store.Save(ctx, []Payment{older}); err != nil {
-		t.Fatalf("save test payment: %v", err)
-	}
-
-	// Act
-	got, err := store.FirstPaidAt(ctx, "Binance")
-
-	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !got.Equal(monday) {
-		t.Errorf("got %v, want %v", got, monday)
-	}
-}
-
-func TestFirstPaidAt_NothingSaved(t *testing.T) {
-	// Arrange
-	store := openTestStore(t)
-
-	// Act
-	got, err := store.FirstPaidAt(context.Background(), "Binance")
-
-	// Assert
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !got.IsZero() {
-		t.Errorf("got %v, want the zero time", got)
 	}
 }
 
@@ -151,54 +111,6 @@ func TestDailyTotals_MidnightBelongsToTheDayBefore(t *testing.T) {
 }
 
 // openTestStore opens a database in a folder that is deleted after the test.
-func TestOpenReadOnly_ReadsButDoesNotSave(t *testing.T) {
-	// Arrange
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "test.db")
-	writable, err := Open(path)
-	if err != nil {
-		t.Fatalf("open test database: %v", err)
-	}
-	saveBTC(t, writable, monday, 0.25)
-	writable.Close()
-
-	// Act
-	store, err := OpenReadOnly(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	defer store.Close()
-	saveErr := store.Save(ctx, []Payment{{Exchange: "Binance", Coin: "BTC", PaidAt: tuesday, Rate: 0.5}})
-
-	// Assert
-	if saveErr == nil {
-		t.Error("saving worked, want an error")
-	}
-	totals, err := store.DailyTotals(ctx, time.Time{}, tuesday)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(totals) != 1 || totals[0].Rate != 0.25 {
-		t.Errorf("got %+v, want one total of 0.25", totals)
-	}
-}
-
-func TestOpenReadOnly_DoesNotCreateAFile(t *testing.T) {
-	// Arrange
-	path := filepath.Join(t.TempDir(), "missing.db")
-
-	// Act
-	_, err := OpenReadOnly(path)
-
-	// Assert
-	if err == nil {
-		t.Error("got no error, want one for a missing file")
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("got %v, want the file to not exist", err)
-	}
-}
-
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
 	store, err := Open(filepath.Join(t.TempDir(), "test.db"))

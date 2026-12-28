@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -64,29 +63,6 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// OpenReadOnly opens an existing database file that can only be read. Unlike
-// Open, it never creates or changes anything. If the app is saving payments
-// at the same time, it waits up to 5 seconds.
-func OpenReadOnly(path string) (*Store, error) {
-	address := url.URL{
-		Scheme:   "file",
-		OmitHost: true,
-		Path:     path,
-		RawQuery: "mode=ro&_pragma=busy_timeout(5000)",
-	}
-	db, err := sql.Open("sqlite", address.String())
-	if err != nil {
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-
-	// sql.Open does not touch the file yet, so Ping finds a missing one.
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-	return &Store{db: db}, nil
-}
-
 // Close closes the database.
 func (s *Store) Close() error {
 	return s.db.Close()
@@ -119,22 +95,6 @@ func (s *Store) Save(ctx context.Context, payments []Payment) error {
 		return fmt.Errorf("finish saving payments: %w", err)
 	}
 	return nil
-}
-
-// FirstPaidAt returns the time of the oldest saved payment of an exchange.
-// It returns the zero time if there is none.
-func (s *Store) FirstPaidAt(ctx context.Context, exchange string) (time.Time, error) {
-	var first sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `
-		SELECT MIN(paid_at) FROM payments
-		WHERE exchange = ?`, exchange).Scan(&first)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("find first %s payment: %w", exchange, err)
-	}
-	if !first.Valid {
-		return time.Time{}, nil
-	}
-	return time.Unix(first.Int64, 0), nil
 }
 
 // LatestPaidAt returns the time of the newest saved payment.
