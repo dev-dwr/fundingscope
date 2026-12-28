@@ -7,7 +7,9 @@
     gapDirection,
     sortRows,
     type ExchangeName,
+    type PastDays,
     type Period,
+    type Quote,
     type Row,
     type Sort,
     type SortColumn,
@@ -17,19 +19,27 @@
     rows: Row[]
     exchanges: ExchangeName[]
     period: Period
+    pastDays: PastDays | null
+    sort: Sort
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
   }
 
-  let { rows, exchanges, period, favorites, onToggleFavorite }: Props = $props()
-
-  let sort = $state<Sort>({ column: 'openInterest', descending: true })
+  let {
+    rows,
+    exchanges,
+    period,
+    pastDays,
+    sort = $bindable(),
+    favorites,
+    onToggleFavorite,
+  }: Props = $props()
 
   const sortedRows = $derived(sortRows(rows, sort, exchanges))
 
   function sortBy(column: SortColumn) {
     if (sort.column === column) {
-      sort.descending = !sort.descending
+      sort = { column, descending: !sort.descending }
     } else {
       sort = { column, descending: column !== 'coin' }
     }
@@ -51,6 +61,12 @@
       </span>
     </button>
   </th>
+{/snippet}
+
+{#snippet positiveDays(quote: Quote)}
+  {#if quote.days !== undefined}
+    <span class="days">{quote.positiveDays}/{quote.days} days</span>
+  {/if}
 {/snippet}
 
 <div class="scroll">
@@ -84,8 +100,21 @@
             </button>
             {row.coin}
           </th>
-          <td>{formatUsd(row.openInterestUsd)}</td>
-          <td>{formatRate(row.hyperliquid, period)}</td>
+          <td>
+            {#if row.openInterestUsd !== null}
+              {formatUsd(row.openInterestUsd)}
+            {:else}
+              <span class="missing">-</span>
+            {/if}
+          </td>
+          <td>
+            {formatRate(row.hyperliquid, period)}
+            {#if pastDays && row.days !== undefined && row.days < pastDays}
+              <span class="days">
+                {row.days} {row.days === 1 ? 'day' : 'days'}
+              </span>
+            {/if}
+          </td>
           {#each exchanges as exchange (exchange)}
             {@const quote = row.quotes[exchange]}
             <td>
@@ -94,6 +123,7 @@
                 <span class="gap {gapDirection(quote.gap, period)}">
                   {formatGap(quote.gap, period)}
                 </span>
+                {@render positiveDays(quote)}
               {:else}
                 <span class="missing">-</span>
               {/if}
@@ -105,6 +135,7 @@
                 {formatGap(biggest.gap, period)}
               </span>
               <span class="exchange">{biggest.exchange}</span>
+              {@render positiveDays(biggest)}
             {:else}
               <span class="missing">-</span>
             {/if}
@@ -199,6 +230,7 @@
   }
 
   .gap,
+  .days,
   .exchange {
     display: block;
     font-size: 0.8rem;
@@ -214,6 +246,7 @@
 
   .same,
   .missing,
+  .days,
   .exchange {
     color: var(--muted);
   }

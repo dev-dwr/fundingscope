@@ -3,14 +3,17 @@ export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 export type Quote = {
   rate: number
   gap: number // compared to Hyperliquid
+  positiveDays?: number // only in past views
+  days?: number // only in past views
 }
 
 export type QuotesByExchange = Partial<Record<ExchangeName, Quote>>
 
 export type Row = {
   coin: string
-  openInterestUsd: number
+  openInterestUsd: number | null
   hyperliquid: number
+  days?: number // only in past views
   quotes: QuotesByExchange
 }
 
@@ -20,19 +23,64 @@ export type Snapshot = {
   rows: Row[]
 }
 
-export type BiggestGap = {
+export type PastDays = 7 | 30
+
+export type HistoryRow = Omit<Row, 'openInterestUsd'>
+
+export type History = {
+  days: PastDays
+  from: string
+  to: string // midnight after the last day
+  exchanges: ExchangeName[]
+  rows: HistoryRow[]
+}
+
+export type BiggestGap = Quote & {
   exchange: ExchangeName
-  gap: number
 }
 
 // Loading
 
-export async function loadSnapshot(): Promise<Snapshot> {
-  const response = await fetch('/api/funding')
+export function loadSnapshot(): Promise<Snapshot> {
+  return loadJson('/api/funding')
+}
+
+export function loadHistory(
+  days: PastDays,
+  signal: AbortSignal,
+): Promise<History> {
+  return loadJson(`/api/history?days=${days}`, signal)
+}
+
+async function loadJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal })
   if (!response.ok) {
     throw new Error(`Server answered with status ${response.status}`)
   }
   return response.json()
+}
+
+// Views
+
+export type View = {
+  label: string
+  pastDays: PastDays | null
+}
+
+export const LIVE: View = { label: 'Live', pastDays: null }
+
+export const VIEWS: View[] = [
+  LIVE,
+  { label: 'Past 7 days', pastDays: 7 },
+  { label: 'Past 30 days', pastDays: 30 },
+]
+
+export function addOpenInterest(rows: HistoryRow[], liveRows: Row[]): Row[] {
+  const byCoin = new Map(liveRows.map((row) => [row.coin, row.openInterestUsd]))
+  return rows.map((row) => ({
+    ...row,
+    openInterestUsd: byCoin.get(row.coin) ?? null,
+  }))
 }
 
 // Periods
@@ -52,6 +100,9 @@ export const PERIODS: Period[] = [
   { label: 'Week', hours: 24 * 7, digits: 3 },
   { label: 'Year', hours: 24 * 365, digits: 2 },
 ]
+
+// Past totals already cover the whole time, so they are not multiplied by hours.
+export const PAST_TOTAL: Period = { label: 'Total', hours: 1, digits: 3 }
 
 // Search and sorting
 
@@ -120,9 +171,9 @@ export function findBiggestGap(
 ): BiggestGap | null {
   let biggest: BiggestGap | null = null
   for (const exchange of exchanges) {
-    const gap = row.quotes[exchange]?.gap ?? 0
-    if (Math.abs(gap) > Math.abs(biggest?.gap ?? 0)) {
-      biggest = { exchange, gap }
+    const quote = row.quotes[exchange]
+    if (quote && Math.abs(quote.gap) > Math.abs(biggest?.gap ?? 0)) {
+      biggest = { ...quote, exchange }
     }
   }
   return biggest
@@ -159,7 +210,17 @@ export function gapDirection(
   return 'same'
 }
 
-// The API sends hourly fractions, so 0.0000125 becomes 0.00125% per hour.
+const utcDay = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+})
+
+export function formatDates(history: History): string {
+  const lastMoment = new Date(history.to).getTime() - 1
+  return utcDay.formatRange(new Date(history.from), lastMoment)
+}
+
+// The API sends fractions, so an hourly 0.0000125 becomes 0.00125% per hour.
 function toPercent(hourly: number, period: Period): number {
   const percent = hourly * period.hours * 100
   const rounded = Number(percent.toFixed(period.digits))
