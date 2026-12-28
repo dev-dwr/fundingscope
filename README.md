@@ -54,63 +54,69 @@ go run ./cmd/fundingscope
 
 ## How to read the page
 
+### Views
+
 | View | What it shows |
 |---|---|
-| **Live** | The current rate per hour. It can still change before it is paid |
-| **8 Hours, Day, Week, Month, 3 Months** | Funding that was really paid, in percent |
-| **Open interest** | The value of all open positions, one side only |
+| **Live** | The rate right now, per hour |
+| **8 Hours** to **3 Months** | Funding that was really paid |
+| **Open interest** | How big each market is, in dollars |
 
-All times are in UTC, and only full days count. New payments appear after about 2 hours.
+### Gap
 
-**Gap** is the other exchange's rate minus Hyperliquid's:
+The difference between the other exchange and Hyperliquid (HL).
 
-- **Green:** the other exchange is higher. Long Hyperliquid and short the other one earns funding.
-- **Red:** Hyperliquid is higher. Short Hyperliquid and long the other one earns funding.
+| Color | What earned funding |
+|---|---|
+| 🟢 Green | Long HL, short the other exchange |
+| 🔴 Red | Short HL, long the other exchange |
 
-"5/7 days" below a gap means that it was green on 5 of 7 days.
+**5/7 days** means that the gap was green on 5 of 7 days.
 
-**Best trade** shows which side to take on which exchange. For example:
+### Best trade
 
-```
-0.0173%
-short HL, long Gate
-82/90 days
-0.13% fees, 8 days to earn back
-```
+| On the page | What it means |
+|---|---|
+| **0.0173%** | Profit on a typical day, before fees |
+| **short HL, long Gate** | What to open on each exchange |
+| **82/90 days** | How often this direction earned |
+| **0.13% fees, 8 days to earn back** | Days until opening and closing both sides is paid for |
 
-- You earn 0.0173% on a typical day (the median), before fees.
-- This direction earned on 82 of the last 90 days.
-- After 8 typical days, you have earned back the fees for opening and closing both sides.
+> **Tip:** look at the days first, then at the profit. A big profit on a few days is often just luck.
 
-Look at the days first, and then at the profit. A big profit on a few days is often just luck.
+### Price swing
 
-**Price swing** shows how much the price moves. It is always the last 30 full days, also in Week and 3 Months.
-"6% per day" is the move from low to high on a typical day (the median).
-"max rise" and "max drop" are the biggest moves from one day to a later day.
+How much the price moved in the last 30 days. Use it to choose your leverage.
 
-**Simulate**, in the best trade cell, shows what would have happened if you had opened this trade at the start of the period and left it alone.
+| On the page | What it means |
+|---|---|
+| **6% per day** | Low to high on a typical day |
+| **max rise +41%** | The worst case for a short |
+| **max drop -28%** | The worst case for a long |
 
-- Half of your money goes to each exchange. The position on each side is that half times the leverage.
-- The profit is the funding that was paid, minus the fees.
-- A side is closed when the price moves 100% / leverage against it, for example 20% with leverage 5. Prices are daily highs and lows from Hyperliquid.
-- It is a simple estimate. Exchanges close positions earlier than this, and no money is moved between the exchanges.
-- **Cash and carry** buys the real coin (spot) and shorts the same amount, both on Hyperliquid, so it earns Hyperliquid's funding.
-- Its position is your money × leverage / (leverage + 1). Only the short uses leverage and can be closed.
-- Its fees are Hyperliquid's standard perp and spot fees, with the chosen fee option.
+With 3x leverage, a move of about 33% against you closes the position.
 
-**Size filter:** with $20M+, you see only trades where both exchanges have at least $20M of open interest. Cells below that are gray and don't count.
+### Simulate
 
-### Fees
+Click **Simulate** to see what a trade would have earned if you had opened it at the start of the period and left it alone.
 
-| Exchange | Maker | Taker |
+| | Two perps | Cash and carry |
 |---|---|---|
-| Hyperliquid | 0.015% | 0.045% |
-| Hyperliquid spot | 0.04% | 0.07% |
-| Binance, OKX, Gate | 0.02% | 0.05% |
-| Bybit | 0.02% | 0.055% |
-| Bitget | 0.02% | 0.06% |
+| **What you hold** | Long and short on two exchanges | The real coin, and a short on HL |
+| **What you earn** | The gap | The full HL funding |
+| **What can be closed** | Both sides | Only the short |
 
-These are standard fees without discounts, from 28 December 2026.
+Fees are included. It is a simple estimate: exchanges close positions a bit earlier, and price differences between them are not included.
+
+### Size filter
+
+With **$20M+**, you see only trades where both exchanges are at least that big. Smaller ones are gray and don't count.
+
+### Good to know
+
+- All times are in UTC, and today is not included.
+- New payments appear about 2 hours after they are made.
+- Fees are the standard ones without discounts. You can change them in [`fees.ts`](web/src/lib/fees.ts).
 
 ## API
 
