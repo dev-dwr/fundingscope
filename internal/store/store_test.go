@@ -89,6 +89,27 @@ func TestTotals_OnlyCountsNewerPayments(t *testing.T) {
 	}
 }
 
+func TestDailyTotals_MidnightBelongsToTheDayBefore(t *testing.T) {
+	// Arrange: payments on Monday at 08:00 and at the next midnight.
+	ctx := context.Background()
+	store := openTestStore(t)
+	midnight := monday.Add(16 * time.Hour)
+	saveBTC(t, store, monday, 0.25)
+	saveBTC(t, store, midnight, 0.5)
+
+	// Act
+	got, err := store.DailyTotals(ctx, midnight.Add(-24*time.Hour), midnight)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := DailyTotal{Exchange: "Binance", Coin: "BTC", Day: monday.Unix() / 86400, Rate: 0.75}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %+v, want only %+v", got, want)
+	}
+}
+
 // openTestStore opens a database in a folder that is deleted after the test.
 func openTestStore(t *testing.T) *Store {
 	t.Helper()

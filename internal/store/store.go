@@ -37,6 +37,14 @@ type Total struct {
 	FirstPaidAt time.Time // shows how much history the total covers
 }
 
+// DailyTotal is the sum of one day's payments for one coin on one exchange.
+type DailyTotal struct {
+	Exchange string
+	Coin     string
+	Day      int64 // UTC days since 1970
+	Rate     float64
+}
+
 // Store is the payments database.
 type Store struct {
 	db *sql.DB
@@ -137,6 +145,35 @@ func (s *Store) Totals(ctx context.Context, after time.Time) ([]Total, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read payment totals: %w", err)
+	}
+	return totals, nil
+}
+
+// DailyTotals adds up the payments of each UTC day, for each coin on each
+// exchange. It includes payments after from, up to and including to.
+func (s *Store) DailyTotals(ctx context.Context, from, to time.Time) ([]DailyTotal, error) {
+	// A payment at exactly 00:00 belongs to the day that just ended, so we
+	// subtract one second before finding the day.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT exchange, coin, (paid_at - 1) / 86400 AS day, SUM(rate) FROM payments
+		WHERE paid_at > ? AND paid_at <= ?
+		GROUP BY exchange, coin, day
+		ORDER BY exchange, coin, day`, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("add up daily payments: %w", err)
+	}
+	defer rows.Close()
+
+	var totals []DailyTotal
+	for rows.Next() {
+		var total DailyTotal
+		if err := rows.Scan(&total.Exchange, &total.Coin, &total.Day, &total.Rate); err != nil {
+			return nil, fmt.Errorf("read daily total: %w", err)
+		}
+		totals = append(totals, total)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read daily totals: %w", err)
 	}
 	return totals, nil
 }

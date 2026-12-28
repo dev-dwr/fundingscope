@@ -112,9 +112,11 @@ func run() error {
 	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory)
 	go syncer.Run(ctx, historyInterval)
 
+	past := history.NewReader(db, hyperliquidHistory, otherHistory)
+
 	srv := &http.Server{
 		Addr:              address,
-		Handler:           server.New(cache, page),
+		Handler:           server.New(cache, past, page),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErr := make(chan error, 1)
