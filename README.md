@@ -3,6 +3,7 @@
 Compare crypto funding rates between Hyperliquid and other exchanges, and find the best long and short pairs.
 
 ![The fundingscope page](docs/screenshot.png)
+![The fundingscope page](docs/screenshot2.png)
 
 - **Exchanges:** Hyperliquid, Binance, Bybit, OKX, Bitget and Gate
 - **Live rates** and **funding that was really paid** in the last 3 months
