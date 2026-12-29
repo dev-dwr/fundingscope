@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  findBestTrade,
   formatShortUsd,
   gapDirection,
   gapStrength,
   historyDelay,
+  listExchanges,
   LIVE,
   OPEN_INTEREST,
   sortRows,
+  typicalSide,
   VIEWS,
   type History,
   type Row,
@@ -101,4 +104,60 @@ test('sizes are short', () => {
 
   // Assert
   assert.deepEqual(got, ['$2.5B', '$20M', '$950K'])
+})
+
+test('the list has the best exchange first, then small and missing ones', () => {
+  // Arrange: OKX is too small and Gate has no such market.
+  const row: Row = {
+    coin: 'A',
+    openInterestUsd: 100,
+    hyperliquid: 0,
+    quotes: {
+      Binance: { rate: 0, gap: 0.09, typicalGap: 0.001, openInterestUsd: 50 },
+      Bybit: { rate: 0, gap: 0.01, typicalGap: -0.004, openInterestUsd: 40 },
+      OKX: { rate: 0, gap: 0.5, typicalGap: 0.5, openInterestUsd: 1 },
+    },
+  }
+  const exchanges = ['Gate', 'OKX', 'Binance', 'Bybit'] as const
+  const week = VIEWS.find((view) => view.label === 'Week')!
+
+  // Act
+  const got = [week, LIVE, OPEN_INTEREST].map((view) =>
+    listExchanges(row, [...exchanges], view, 10).map((item) => item.exchange),
+  )
+
+  // Assert: by typical gap, by total gap and by size.
+  assert.deepEqual(got, [
+    ['Bybit', 'Binance', 'OKX', 'Gate'],
+    ['Binance', 'Bybit', 'OKX', 'Gate'],
+    ['Binance', 'Bybit', 'OKX', 'Gate'],
+  ])
+})
+
+test('days are counted on the side of the typical gap, not the total gap', () => {
+  // Arrange: a few big days made the total gap positive.
+  const quote = {
+    rate: 0,
+    gap: 0.05,
+    typicalGap: -0.001,
+    positiveDays: 2,
+    negativeDays: 5,
+    days: 7,
+  }
+  const row: Row = {
+    coin: 'A',
+    openInterestUsd: 0,
+    hyperliquid: 0,
+    quotes: { Gate: quote },
+  }
+
+  // Act
+  const side = typicalSide(quote)
+  const best = findBestTrade(row, ['Gate'], 0)
+  const none = typicalSide({ ...quote, typicalGap: 0 })
+
+  // Assert: the best trade counts the same days.
+  assert.deepEqual(side, { direction: 'short', days: 5 })
+  assert.equal(best?.profitDays, 5)
+  assert.equal(none, null)
 })

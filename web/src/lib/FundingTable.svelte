@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import {
     BEST_TRADE_DIGITS,
+    describeTrade,
     findBestTrade,
     findBiggestGap,
     formatGap,
@@ -12,7 +14,7 @@
     isBigEnough,
     OPEN_INTEREST,
     sortRows,
-    type BestTrade,
+    type Direction,
     type ExchangeName,
     type Row,
     type Sort,
@@ -30,7 +32,9 @@
     onSort: (sort: Sort) => void
     favorites: Set<string>
     onToggleFavorite: (coin: string) => void
-    onSimulate: (row: Row, trade: BestTrade) => void
+    selected: string | null // the coin with open details
+    onSelect: (coin: string, byKeyboard: boolean) => void
+    details?: Snippet // shown below the chosen row
   }
 
   let {
@@ -42,16 +46,16 @@
     onSort,
     favorites,
     onToggleFavorite,
-    onSimulate,
+    selected,
+    onSelect,
+    details,
   }: Props = $props()
 
   const showsRates = $derived(view !== OPEN_INTEREST)
   const sortedRows = $derived(
     sortRows(rows, sort, exchanges, view, minOpenInterest),
   )
-  const columnCount = $derived(
-    exchanges.length + (showsRates ? 5 : 2) + (view.days === null ? 0 : 1),
-  )
+  const columnCount = $derived(exchanges.length + (showsRates ? 5 : 2))
 
   function sortBy(column: SortColumn) {
     if (sort.column === column) {
@@ -59,6 +63,13 @@
     } else {
       onSort({ column, descending: column !== 'coin' })
     }
+  }
+
+  // The buttons in a row have their own clicks. Selecting text is not a click.
+  function clickRow(event: MouseEvent, coin: string) {
+    if ((event.target as Element).closest('button')) return
+    if (getSelection()?.type === 'Range') return
+    onSelect(coin, false)
   }
 
   function sortDirection(column: SortColumn) {
@@ -81,13 +92,10 @@
   </th>
 {/snippet}
 
-{#snippet trade(value: string, direction: 'long' | 'short' | null, exchange: ExchangeName)}
+{#snippet trade(value: string, direction: Direction | null, exchange: ExchangeName)}
   <span class={['value', direction]}>{value}</span>
   {#if direction}
-    <span class="sides">
-      {direction === 'long' ? 'long HL, short' : 'short HL, long'}
-      {exchange}
-    </span>
+    <span class="sides">{describeTrade(direction, exchange)}</span>
   {/if}
 {/snippet}
 
@@ -120,9 +128,6 @@
           {@render header('openInterest', 'HL size', 'wide')}
           {@render header('priceSwing', 'Swing', 'wide')}
         {/if}
-        {#if view.days !== null}
-          <th scope="col"><span class="hidden">Simulate</span></th>
-        {/if}
       </tr>
     </thead>
     <tbody>
@@ -131,7 +136,13 @@
         {const best = $derived(
           view.days === null ? null : findBestTrade(row, exchanges, minOpenInterest),
         )}
-        <tr>
+        {const isOpen = $derived(row.coin === selected)}
+        <!-- With the keyboard, the button with the name does the same. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <tr
+          class={['market', { open: isOpen }]}
+          onclick={(event) => clickRow(event, row.coin)}
+        >
           <th scope="row">
             <button
               type="button"
@@ -142,7 +153,15 @@
             >
               {isFavorite ? '★' : '☆'}
             </button>
-            {displayName(row.coin)}
+            <button
+              type="button"
+              class="name"
+              aria-expanded={isOpen}
+              aria-controls={isOpen ? 'details' : undefined}
+              onclick={(event) => onSelect(row.coin, event.detail === 0)}
+            >
+              {displayName(row.coin)}
+            </button>
           </th>
           {#if showsRates}
             {const biggest = $derived(
@@ -205,21 +224,14 @@
               {row.dailySwing === undefined ? '-' : formatRate(row.dailySwing, 0)}
             </td>
           {/if}
-          {#if view.days !== null}
-            <td class="action">
-              {#if best}
-                <button
-                  type="button"
-                  class="simulate"
-                  aria-label={`Simulate ${displayName(row.coin)}`}
-                  onclick={() => onSimulate(row, best)}
-                >
-                  Simulate
-                </button>
-              {/if}
-            </td>
-          {/if}
         </tr>
+        {#if isOpen && details}
+          <tr>
+            <td class="details" colspan={columnCount}>
+              <div>{@render details()}</div>
+            </td>
+          </tr>
+        {/if}
       {:else}
         <tr>
           <td class="empty" colspan={columnCount}>No markets found.</td>
@@ -231,7 +243,9 @@
 
 <style>
   .scroll {
-    min-height: 20rem;
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
     overflow: auto;
     /* So the sticky header and the names never cover a focused button. */
     scroll-padding: 3rem 1rem 1rem 9rem;
@@ -285,8 +299,39 @@
   }
 
   tbody th {
-    padding-left: 0;
+    padding: 0;
+    border-left: 2px solid transparent;
     font-weight: 600;
+  }
+
+  .market {
+    cursor: pointer;
+  }
+
+  .market:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* The colored cells keep their color. */
+  .open > th,
+  .open > td:not(.short, .long) {
+    background: var(--line);
+  }
+
+  .open > th {
+    border-left-color: var(--text);
+  }
+
+  /* As wide as the visible part of the table, also when it scrolls sideways. */
+  .details {
+    padding: 0;
+  }
+
+  .details div {
+    position: sticky;
+    left: 2px;
+    width: calc(100cqw - 4px);
   }
 
   thead th:first-child {
@@ -312,7 +357,6 @@
 
   .sort:hover,
   .star:hover,
-  .simulate:hover,
   [aria-sort='ascending'],
   [aria-sort='descending'] {
     color: var(--text);
@@ -328,6 +372,12 @@
     left: 100%;
   }
 
+  .name {
+    height: 44px;
+    padding: 0 0.6rem 0 0.2rem;
+    font-weight: inherit;
+  }
+
   .star {
     padding: 0.3rem 0.4rem;
     color: var(--muted);
@@ -335,19 +385,6 @@
 
   .star.active {
     color: var(--text);
-  }
-
-  .simulate {
-    padding: 0.3rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    color: var(--muted);
-    font-family: system-ui, sans-serif;
-    font-size: 0.8rem;
-  }
-
-  .action {
-    width: 1px; /* as narrow as the button */
   }
 
   .value,
@@ -389,19 +426,18 @@
     font-size: 0.8rem;
   }
 
-  @media (min-width: 1200px) {
-    .wide {
-      display: table-cell;
+  @container (max-width: 900px) {
+    td:not(.details),
+    .sort {
+      padding: 0 0.3rem;
     }
   }
 
-  /* Only for screen readers. */
-  .hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  /* Hidden when the open details leave too little space. */
+  @container (min-width: 1080px) {
+    .wide {
+      display: table-cell;
+    }
   }
 
   .empty {

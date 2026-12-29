@@ -84,18 +84,23 @@ A bigger gap has a stronger color. Each view has its own scale.
 
 **Live**, **8 Hours** and **Day** show the biggest gap here instead.
 
-Click **Simulate** to see more about the trade:
+### Details
 
-| In the panel | What it means |
+Click a row to open the details of a market. With the keyboard, press Enter on its name. Close them with Esc, the **Close** button or a second click on the row.
+
+| In the details | What it means |
 |---|---|
-| **82/90 days** | How often this direction earned |
-| **0.13% fees, 8 days to earn back** | Days until opening and closing both sides is paid for |
+| **Days on this side: 82/90** | How often this direction earned |
+| **To earn back: 8 days** | Days until the fees for opening and closing both sides are paid for |
+| **Exchanges** | All exchanges, the best one first. Gray ones are below the size filter |
+
+In the list, the days are for the side that earns on a typical day. The gap is the total, so it can have the other color after a few big days.
 
 > **Tip:** look at the days first, then at the profit. A big profit on a few days is often just luck.
 
 ### Swing
 
-How much the price moved in the last 30 days. Use it to choose your leverage. The table shows the typical day on wide screens, the panel shows the rest.
+How much the price moved in the last 30 days. Use it to choose your leverage. The table shows the typical day on wide screens, the details show the rest.
 
 | On the page | What it means |
 |---|---|
@@ -105,9 +110,9 @@ How much the price moved in the last 30 days. Use it to choose your leverage. Th
 
 With 3x leverage, a move of about 33% against you closes the position.
 
-### Simulate
+### Simulation
 
-Click **Simulate** to see what a trade would have earned if you had opened it at the start of the period and left it alone.
+Open **Week**, **Month** or **3 Months** and click a row. Below the list, you see what the best trade would have earned if you had opened it at the start of the period and left it alone.
 
 | | Two perps | Cash and carry |
 |---|---|---|
@@ -115,7 +120,7 @@ Click **Simulate** to see what a trade would have earned if you had opened it at
 | **What you earn** | The gap | The full HL funding |
 | **What can be closed** | Both sides | Only the short |
 
-Fees are included. It is a simple estimate: exchanges close positions a bit earlier, and price differences between them are not included.
+You can change the money, the leverage and the orders (maker or taker). Fees are included. It is a simple estimate: exchanges close positions a bit earlier, and price differences between them are not included.
 
 ### Stocks and commodities
 

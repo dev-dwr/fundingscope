@@ -102,7 +102,20 @@ function move(price: number, startPrice: number): number {
   return price / startPrice - 1
 }
 
-// Inputs. All return null when the text is not a number we can use.
+// Inputs
+
+export type Strategy = 'perps' | 'carry'
+
+// What someone chose and typed. Text and not numbers, so we never change what
+// someone is typing.
+export type SimulationForm = {
+  strategy: Strategy
+  money: string
+  leverage: string
+  brokerCost: string
+}
+
+// All return null when the text is not a number we can use.
 
 export function parseMoney(text: string): number | null {
   const value = parseNumber(text)

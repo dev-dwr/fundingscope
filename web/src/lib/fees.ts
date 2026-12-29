@@ -108,16 +108,23 @@ function roundTrip(exchange: keyof typeof FEES, feeType: FeeType): number {
   return FEES[exchange][open] + FEES[exchange][close]
 }
 
-export function formatCosts(
+export function formatFees(
   coin: string,
-  trade: Pick<BestTrade, 'exchange' | 'profit'>,
+  exchange: ExchangeName,
+  feeType: FeeType,
+): string {
+  return `${percent.format(tradeCosts(coin, exchange, feeType))}%`
+}
+
+export function formatEarnBack(
+  coin: string,
+  trade: BestTrade,
   feeType: FeeType,
 ): string {
   const costs = tradeCosts(coin, trade.exchange, feeType)
   const days = daysToEarnBack(costs, trade.profit)
-  const time =
-    days > 365 ? 'over a year' : `${days} ${days === 1 ? 'day' : 'days'}`
-  return `${percent.format(costs)}% fees, ${time} to earn back`
+  if (days > 365) return 'over a year'
+  return `${days} ${days === 1 ? 'day' : 'days'}`
 }
 
 // Costs are in percent, the daily profit is a fraction like in the API.

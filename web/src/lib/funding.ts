@@ -63,18 +63,13 @@ export type BestTrade = {
   funding: number // earned in the whole period, can be negative
 }
 
-// The trade in the simulation panel. It does not change while the panel is
-// open.
+// The trade in the simulation.
 export type SimulatedTrade = {
   coin: string
   exchange: ExchangeName
   longHyperliquid: boolean
   funding: number // earned in the whole period, can be negative
   fundingDays: number
-  profit: number // on a typical day, always above zero
-  profitDays?: number // days with a gap on the side of this trade
-  maxRise?: number // in the last 30 full days
-  maxDrop?: number // zero or negative
   hyperliquidFunding: number // paid to a short in the whole period, can be negative
   hyperliquidDays: number // can be more than fundingDays
   period: Period
@@ -362,12 +357,58 @@ export function findBestTrade(
       exchange,
       longHyperliquid,
       profit,
-      profitDays: longHyperliquid ? quote.positiveDays : quote.negativeDays,
+      profitDays: typicalSide(quote)?.days,
       days: quote.days,
       funding: longHyperliquid ? quote.gap : -quote.gap,
     }
   }
   return best
+}
+
+export type Direction = 'long' | 'short' // on Hyperliquid
+
+// The side that earns on a typical day, and how many days it earned. Null in
+// live views, and when a typical day has no gap.
+export function typicalSide(
+  quote: Quote,
+): { direction: Direction; days?: number } | null {
+  const { typicalGap = 0, positiveDays, negativeDays } = quote
+  if (Math.abs(typicalGap) <= MIN_GAP) return null
+  return typicalGap > 0
+    ? { direction: 'long', days: positiveDays }
+    : { direction: 'short', days: negativeDays }
+}
+
+export type ListedExchange = {
+  exchange: ExchangeName
+  quote?: Quote // missing when the exchange has no such market
+  counts: boolean // false below the size filter
+}
+
+// All exchanges for the details, best first. Exchanges below the size filter
+// come later, and exchanges without a value last.
+export function listExchanges(
+  row: Row,
+  exchanges: ExchangeName[],
+  view: View,
+  minimum: number,
+): ListedExchange[] {
+  const value = ({ quote }: ListedExchange): number | undefined => {
+    if (!quote) return undefined
+    if (view === OPEN_INTEREST) return quote.openInterestUsd
+    return Math.abs((view.days === null ? quote.gap : quote.typicalGap) ?? 0)
+  }
+  const group = (item: ListedExchange): number => {
+    if (value(item) === undefined) return 2
+    return item.counts ? 0 : 1
+  }
+  return exchanges
+    .map((exchange) => {
+      const quote = row.quotes[exchange]
+      const counts = isBigEnough(quote?.openInterestUsd, minimum)
+      return { exchange, quote, counts }
+    })
+    .sort((a, b) => group(a) - group(b) || (value(b) ?? 0) - (value(a) ?? 0))
 }
 
 // Formatting
@@ -409,11 +450,20 @@ export function formatGap(gap: number, digits: number): string {
 export function gapDirection(
   gap: number,
   digits: number,
-): 'long' | 'short' | null {
+): Direction | null {
   const percent = toPercent(gap, digits)
   if (percent > 0) return 'long'
   if (percent < 0) return 'short'
   return null
+}
+
+export function describeTrade(
+  direction: Direction,
+  exchange: ExchangeName,
+): string {
+  return direction === 'long'
+    ? `long HL, short ${exchange}`
+    : `short HL, long ${exchange}`
 }
 
 // How strong the color of a gap is, from 0 to 1.

@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
+  import Details from './lib/Details.svelte'
   import { loadFavorites, saveFavorites } from './lib/favorites'
-  import { FEE_OPTIONS, loadFeeType, saveFeeType } from './lib/fees'
+  import { DEFAULT_BROKER_COST, loadFeeType } from './lib/fees'
   import {
     addLiveData,
     filterByOpenInterest,
@@ -12,11 +14,8 @@
     OPEN_INTEREST,
     searchRows,
     VIEWS,
-    type BestTrade,
     type History,
     type Period,
-    type Row,
-    type SimulatedTrade,
     type Snapshot,
     type Sort,
     type View,
@@ -33,7 +32,7 @@
     MIN_OPEN_INTEREST_OPTIONS,
     saveMinOpenInterest,
   } from './lib/minOpenInterest'
-  import Simulation from './lib/Simulation.svelte'
+  import type { SimulationForm } from './lib/simulation'
 
   const REFRESH_MS = 10_000
 
@@ -51,7 +50,18 @@
   let marketType = $state(loadMarketType())
   let minOpenInterest = $state(loadMinOpenInterest())
   let feeType = $state(loadFeeType())
-  let simulated = $state.raw<SimulatedTrade | null>(null)
+
+  let selected = $state<string | null>(null) // the coin with open details
+  // Kept here, so it stays when the view, the market or the layout changes.
+  let form = $state<SimulationForm>({
+    strategy: 'perps',
+    money: '1000',
+    leverage: '1',
+    brokerCost: DEFAULT_BROKER_COST.toFixed(2),
+  })
+
+  // The details are next to the table, or below the row on smaller screens.
+  const isWide = new MediaQuery('(width > 1200px)')
 
   // The open interest view uses the live data too.
   const isLive = $derived(view.period === null)
@@ -83,6 +93,70 @@
         (!favoritesOnly || favorites.has(row.coin)),
     ),
   )
+
+  const selectedRow = $derived(rows.find((row) => row.coin === selected))
+  const waitingText = $derived(
+    history || historyFailed
+      ? 'No past funding to show yet.'
+      : 'Loading past funding...',
+  )
+
+  // A filter, the search or new data can hide the chosen market. While a new
+  // view is loading there are no rows, and the details stay open.
+  $effect(() => {
+    if (showTable && !selectedRow) selected = null
+  })
+
+  async function toggleDetails(coin: string, byKeyboard: boolean) {
+    if (coin === selected) {
+      closeDetails()
+      return
+    }
+    selected = coin
+    await tick()
+    showOpenRow()
+    if (isWide.current && byKeyboard) {
+      // The details come after the whole table, too far for the Tab key.
+      document.getElementById('details')?.focus()
+    }
+  }
+
+  // On smaller screens the row goes to the top, to make space for the details.
+  function showOpenRow() {
+    findOpenName()
+      ?.closest('tr')
+      ?.scrollIntoView({ block: isWide.current ? 'nearest' : 'start' })
+  }
+
+  // Every view has its own order, so the chosen row can be somewhere else.
+  $effect(() => {
+    void view
+    if (showTable) showOpenRow()
+  })
+
+  function closeDetails() {
+    const name = findOpenName()
+    selected = null
+    name?.focus()
+  }
+
+  function findOpenName() {
+    return document.querySelector<HTMLElement>('[aria-controls="details"]')
+  }
+
+  function closeWithEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.isComposing || !selected) return
+    // In a search with text, the browser clears the text first.
+    const { target } = event
+    if (
+      target instanceof HTMLInputElement &&
+      target.type === 'search' &&
+      target.value !== ''
+    ) {
+      return
+    }
+    closeDetails()
+  }
 
   async function refresh() {
     try {
@@ -143,32 +217,31 @@
     saveFavorites(next)
   }
 
-  function openSimulation(row: Row, trade: BestTrade) {
-    if (!history || view.days === null) return
-    simulated = {
-      coin: row.coin,
-      exchange: trade.exchange,
-      longHyperliquid: trade.longHyperliquid,
-      funding: trade.funding,
-      fundingDays: trade.days ?? 0,
-      profit: trade.profit,
-      profitDays: trade.profitDays,
-      maxRise: row.maxRise,
-      maxDrop: row.maxDrop,
-      hyperliquidFunding: row.hyperliquid,
-      hyperliquidDays: row.days ?? 0,
-      period: history.period,
-      periodDays: view.days,
-      from: history.from,
-    }
-  }
-
   onMount(() => {
     refresh()
     const timer = setInterval(refresh, REFRESH_MS)
     return () => clearInterval(timer)
   })
 </script>
+
+<svelte:window onkeydown={closeWithEscape} />
+
+{#snippet details()}
+  {#if selected}
+    <Details
+      coin={selected}
+      row={selectedRow}
+      {waitingText}
+      {exchanges}
+      {view}
+      {history}
+      {minOpenInterest}
+      bind:feeType
+      bind:form
+      onClose={closeDetails}
+    />
+  {/if}
+{/snippet}
 
 <main>
   <header>
@@ -212,17 +285,6 @@
           <option value={option.value}>{option.label}</option>
         {/each}
       </select>
-      {#if view.days !== null}
-        <select
-          aria-label="Fees in the simulation"
-          bind:value={feeType}
-          onchange={() => saveFeeType(feeType)}
-        >
-          {#each FEE_OPTIONS as option (option.value)}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-      {/if}
       <label>
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
@@ -254,18 +316,40 @@
     </p>
   {/if}
 
+  <div class="layout">
+    {#if showTable}
+      <FundingTable
+        {rows}
+        {exchanges}
+        {view}
+        {minOpenInterest}
+        sort={shownSort}
+        onSort={(next) => (sort = next)}
+        {favorites}
+        onToggleFavorite={toggleFavorite}
+        {selected}
+        onSelect={toggleDetails}
+        details={isWide.current ? undefined : details}
+      />
+    {:else if isLive && !failed}
+      <p>Loading rates...</p>
+    {:else if history}
+      <p>
+        No past funding yet. The first load can take about an hour. This page
+        checks again every 5 minutes.
+      </p>
+    {:else if !isLive && !historyFailed}
+      <p>Loading past funding...</p>
+    {/if}
+
+    {#if selected && isWide.current}
+      {#key selected}
+        <div class="side">{@render details()}</div>
+      {/key}
+    {/if}
+  </div>
+
   {#if showTable}
-    <FundingTable
-      {rows}
-      {exchanges}
-      {view}
-      {minOpenInterest}
-      sort={shownSort}
-      onSort={(next) => (sort = next)}
-      {favorites}
-      onToggleFavorite={toggleFavorite}
-      onSimulate={openSimulation}
-    />
     <p class="about">
       {view.about}
       {#if view !== OPEN_INTEREST}
@@ -281,28 +365,11 @@
         >.
       {/if}
     </p>
-  {:else if isLive && !failed}
-    <p>Loading rates...</p>
-  {:else if history}
-    <p>
-      No past funding yet. The first load can take about an hour. This page
-      checks again every 5 minutes.
-    </p>
-  {:else if !isLive && !historyFailed}
-    <p>Loading past funding...</p>
-  {/if}
-
-  {#if simulated}
-    <Simulation
-      trade={simulated}
-      {feeType}
-      onClose={() => (simulated = null)}
-    />
   {/if}
 </main>
 
 <style>
-  /* The table takes the height that is left. */
+  /* The table and the details take the height that is left. */
   main {
     display: flex;
     flex-direction: column;
@@ -312,6 +379,27 @@
     height: 100dvh;
     margin: 0 auto;
     padding: 1rem;
+  }
+
+  .layout {
+    display: flex;
+    gap: 1rem;
+    min-height: 20rem;
+  }
+
+  .layout > p {
+    flex: 1;
+  }
+
+  /* Scrolls on its own. */
+  .side {
+    box-sizing: border-box;
+    flex: none;
+    width: 23rem;
+    margin-left: auto;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
 
   header {

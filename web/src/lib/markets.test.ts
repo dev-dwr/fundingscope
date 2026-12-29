@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cashAndCarryCosts, formatCosts, tradeCosts } from './fees.ts'
+import {
+  cashAndCarryCosts,
+  formatEarnBack,
+  formatFees,
+  tradeCosts,
+} from './fees.ts'
 import { searchRows, type BestTrade, type Row } from './funding.ts'
 import { displayName, hasMarketType, isXyz } from './markets.ts'
 
@@ -107,12 +112,16 @@ test('small fees are not rounded away', () => {
   }
 
   // Act
-  const stock = formatCosts('xyz:NVDA', trade, 'mixed')
-  const coin = formatCosts('BTC', trade, 'mixed')
+  const got = ['xyz:NVDA', 'BTC'].map((coin) => [
+    formatFees(coin, trade.exchange, 'mixed'),
+    formatEarnBack(coin, trade, 'mixed'),
+  ])
 
   // Assert
-  assert.equal(stock, '0.0395% fees, 4 days to earn back')
-  assert.equal(coin, '0.135% fees, 14 days to earn back')
+  assert.deepEqual(got, [
+    ['0.0395%', '4 days'],
+    ['0.135%', '14 days'],
+  ])
 })
 
 test('cash and carry with a real asset pays only the perp fees in percent', () => {
