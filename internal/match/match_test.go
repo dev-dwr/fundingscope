@@ -36,8 +36,40 @@ func TestFilter_LeavesOutPURR(t *testing.T) {
 	if checker.Allowed("Bybit", "PURR") || !checker.Allowed("Bybit", "BTC") {
 		t.Error("the history must ignore PURR and keep BTC")
 	}
-	if lines := strings.Count(logs.String(), "PURRUSDT is left out"); lines != 1 {
-		t.Errorf("got %d log lines, want 1:\n%s", lines, logs.String())
+	if logs.Len() != 0 {
+		t.Errorf("got log lines, want none after a start:\n%s", logs.String())
+	}
+}
+
+func TestFilter_LogsOnlyLaterChanges(t *testing.T) {
+	// Arrange: after a start, PURR is left out and BTC is not.
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	hyperliquid := []exchange.Market{
+		{Symbol: "BTC", Contract: "BTC", MarkPrice: 48000},
+		{Symbol: "PURR", Contract: "PURR", MarkPrice: 0.05},
+	}
+	checker := NewChecker()
+	checker.Filter("Bybit", hyperliquid, []exchange.Market{
+		{Symbol: "BTC", Contract: "BTCUSDT", MarkPrice: 48010},
+		{Symbol: "PURR", Contract: "PURRUSDT", MarkPrice: 6},
+	})
+
+	// Act: both change, and then stay the same for one more round.
+	changed := []exchange.Market{
+		{Symbol: "BTC", Contract: "BTCUSDT", MarkPrice: 6},
+		{Symbol: "PURR", Contract: "PURRUSDT", MarkPrice: 0.05},
+	}
+	checker.Filter("Bybit", hyperliquid, changed)
+	checker.Filter("Bybit", hyperliquid, changed)
+
+	// Assert
+	got := logs.String()
+	if strings.Count(got, "\n") != 2 ||
+		!strings.Contains(got, "BTCUSDT is left out") ||
+		!strings.Contains(got, "PURRUSDT is compared again") {
+		t.Errorf("want one line for BTC left out and one for PURR back, got:\n%s", got)
 	}
 }
 

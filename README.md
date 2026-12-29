@@ -104,7 +104,7 @@ Click **Simulate** to see what a trade would have earned if you had opened it at
 
 | | Two perps | Cash and carry |
 |---|---|---|
-| **What you hold** | Long and short on two exchanges | The real coin, and a short on HL |
+| **What you hold** | Long and short on two exchanges | The real coin or asset, and a short on HL |
 | **What you earn** | The gap | The full HL funding |
 | **What can be closed** | Both sides | Only the short |
 
@@ -116,7 +116,7 @@ The page also has 10 markets from Hyperliquid's xyz dex: GOLD, SILVER, CL (oil),
 
 - They only follow a price. You don't own a stock or any gold.
 - The real markets close at night and on weekends. Prices can jump when they open again.
-- There is no cash and carry, because the real asset can't be bought there.
+- For cash and carry, the simulation adds the broker cost in dollars, which you can change: $0.70 to buy and sell.
 - PAXG is a normal coin that follows gold, so it is under Crypto and Commodities.
 
 ### Size filter

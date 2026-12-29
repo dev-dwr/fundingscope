@@ -56,6 +56,7 @@ func (c *Checker) Filter(name string, hyperliquid, markets []exchange.Market) []
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	first := !c.checked[name] // no price of this exchange was compared before
 	var kept []exchange.Market
 	leftOut := make(map[string]bool) // every coin seen now, true if all its contracts are wrong
 	for _, m := range markets {
@@ -67,7 +68,7 @@ func (c *Checker) Filter(name string, hyperliquid, markets []exchange.Market) []
 
 		key := contractKey{name, m.Contract}
 		if price > 0 && m.MarkPrice > 0 {
-			c.decide(key, m, price)
+			c.decide(key, m, price, first)
 		}
 		wrong := c.wrong[key]
 		if !wrong {
@@ -91,8 +92,10 @@ func (c *Checker) Filter(name string, hyperliquid, markets []exchange.Market) []
 }
 
 // decide saves the decision for one contract. It writes a log line only when
-// the decision changes, because this runs every 30 seconds.
-func (c *Checker) decide(key contractKey, m exchange.Market, price float64) {
+// the decision changes, because this runs every 30 seconds. The first check of
+// an exchange writes nothing, because the same markets are left out after every
+// start.
+func (c *Checker) decide(key contractKey, m exchange.Market, price float64, first bool) {
 	if !c.checked[key.exchange] {
 		c.checked[key.exchange] = true
 		c.version++
@@ -103,6 +106,9 @@ func (c *Checker) decide(key contractKey, m exchange.Market, price float64) {
 		return
 	}
 	c.wrong[key] = wrong
+	if first {
+		return
+	}
 	if wrong {
 		log.Printf("%s %s is left out: its %s price is %g, but Hyperliquid's is %g",
 			key.exchange, key.contract, m.Symbol, m.MarkPrice, price)

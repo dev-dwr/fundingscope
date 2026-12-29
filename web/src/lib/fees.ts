@@ -56,6 +56,14 @@ const FEES: Record<
   Gate: { maker: 0.02, taker: 0.05 },
 }
 
+// Buying and selling the real stock or commodity at Interactive Brokers (IBKR
+// Pro Tiered), in dollars, as of 29 December 2026. An order costs at least
+// $0.35. That is enough for up to 100 shares.
+// https://www.interactivebrokers.com/en/pricing/commissions-stocks.php
+const IBKR_ORDER = 0.35
+
+export const DEFAULT_BROKER_COST = 2 * IBKR_ORDER
+
 // Only the text is rounded. 4 decimals, so 0.0395% does not look like 0.04%.
 const percent = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
@@ -85,10 +93,12 @@ function otherFees(coin: string, exchange: ExchangeName): keyof typeof FEES {
   return exchange
 }
 
-// In percent, for all four orders: the short and the spot coin, both on
-// Hyperliquid.
-export function cashAndCarryCosts(feeType: FeeType): number {
-  return roundTrip('Hyperliquid', feeType) + roundTrip('Hyperliquid spot', feeType)
+// In percent, for the orders on Hyperliquid: the short, and for coins also the
+// spot coin. A real stock or commodity is bought at a broker, which costs
+// dollars instead.
+export function cashAndCarryCosts(coin: string, feeType: FeeType): number {
+  const short = roundTrip(hyperliquidFees(coin), feeType)
+  return isXyz(coin) ? short : short + roundTrip('Hyperliquid spot', feeType)
 }
 
 // Opening and closing on one exchange.

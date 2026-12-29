@@ -20,6 +20,7 @@ export type Settings = {
   leverage: number
   funding: number // earned in the whole period, can be negative
   costs: number // fees for opening and closing both sides
+  fixedCosts?: number // in dollars, for any size of the trade
 }
 
 export type Result = {
@@ -38,6 +39,7 @@ export type Closed = {
 
 const MIN_LEVERAGE = 1
 const MAX_LEVERAGE = 10
+const MAX_BROKER_COST = 1000
 
 // So a move of exactly the limit counts, also with a tiny rounding error.
 const ROUNDING = 1e-9
@@ -47,7 +49,7 @@ export function simulate(settings: Settings): Result {
   return resultOf((total / 2) * leverage, settings)
 }
 
-// Buys the coin and shorts the same amount. The coin is paid in full, so only
+// Buys the asset and shorts the same amount. The asset is paid in full, so only
 // the short uses leverage. The rest of the money is for the short.
 export function simulateCashAndCarry(settings: Settings): Result {
   const { total, leverage } = settings
@@ -55,9 +57,9 @@ export function simulateCashAndCarry(settings: Settings): Result {
 }
 
 function resultOf(position: number, settings: Settings): Result {
-  const { total, funding, costs } = settings
+  const { total, funding, costs, fixedCosts = 0 } = settings
   const earned = position * funding
-  const fees = position * costs
+  const fees = position * costs + fixedCosts
   const profit = earned - fees
   return { position, funding: earned, fees, profit, profitRate: profit / total }
 }
@@ -76,7 +78,7 @@ export function findClosed(prices: Prices, leverage: number): Closed | null {
   return null
 }
 
-// Like findClosed, but for cash and carry: the coin itself is never closed.
+// Like findClosed, but for cash and carry: the asset itself is never closed.
 export function findClosedShort(
   prices: Prices,
   leverage: number,
@@ -100,7 +102,7 @@ function move(price: number, startPrice: number): number {
   return price / startPrice - 1
 }
 
-// Inputs. Both return null when the text is not a number we can use.
+// Inputs. All return null when the text is not a number we can use.
 
 export function parseMoney(text: string): number | null {
   const value = parseNumber(text)
@@ -112,6 +114,12 @@ export function parseLeverage(text: string): number | null {
   return value !== null && value >= MIN_LEVERAGE && value <= MAX_LEVERAGE
     ? value
     : null
+}
+
+// In dollars. Zero is fine, because some brokers are free.
+export function parseBrokerCost(text: string): number | null {
+  const value = parseNumber(text)
+  return value !== null && value <= MAX_BROKER_COST ? value : null
 }
 
 // A comma is not accepted, because it can mean 1,000 or 2,5.

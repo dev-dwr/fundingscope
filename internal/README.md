@@ -46,7 +46,7 @@ PURR is a coin on Hyperliquid and a stock on other exchanges. So we compare the 
 - A market with a missing price keeps its last decision. Without one, it stays.
 - After a start, an exchange is used only when at least one of its prices was compared. The history sync checks the prices before it loads payments. While an exchange is still missing, the page asks for the history again after 10 seconds.
 - Wrong payments that are already saved stay in the database. They are ignored when reading.
-- The log gets one line when a market is left out, not one every 30 seconds.
+- The log gets one line when a market is newly left out or comes back, not one every 30 seconds. Markets that are left out in the first check of an exchange after a start are not logged.
 
 ### Stocks and commodities use a fixed name list
 

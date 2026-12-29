@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import {
     cashAndCarryCosts,
+    DEFAULT_BROKER_COST,
     FEE_OPTIONS,
     tradeCosts,
     type FeeType,
@@ -13,6 +14,7 @@
     findClosedShort,
     formatDate,
     formatDollars,
+    parseBrokerCost,
     parseLeverage,
     parseMoney,
     priceMoves,
@@ -39,10 +41,7 @@
   ]
 
   // The real stock or commodity can't be bought on Hyperliquid.
-  const hasCarry = $derived(!isXyz(trade.coin))
-  const strategies = $derived(
-    STRATEGIES.filter(({ value }) => hasCarry || value !== 'carry'),
-  )
+  const usesBroker = $derived(isXyz(trade.coin))
 
   let dialog: HTMLDialogElement
   let strategy = $state<Strategy>('perps')
@@ -52,9 +51,14 @@
   // Text and not numbers, so we never change what someone is typing.
   let moneyText = $state('1000')
   let leverageText = $state('1')
+  let brokerText = $state(DEFAULT_BROKER_COST.toFixed(2))
 
   const money = $derived(parseMoney(moneyText))
   const leverage = $derived(parseLeverage(leverageText))
+  const brokerCost = $derived(parseBrokerCost(brokerText))
+
+  // In dollars. Null when the broker cost is not a number we can use.
+  const fixedCosts = $derived(usesBroker ? brokerCost : 0)
 
   // Both are always calculated, so their profits can be compared.
   const closed = $derived<Record<Strategy, Closed | null>>({
@@ -62,7 +66,7 @@
     carry:
       prices && leverage !== null ? findClosedShort(prices, leverage) : null,
   })
-  const results = $derived<Record<Strategy, Result> | null>(
+  const results = $derived<Record<Strategy, Result | null> | null>(
     money !== null && leverage !== null
       ? {
           perps: simulate({
@@ -71,12 +75,16 @@
             funding: trade.funding,
             costs: tradeCosts(trade.coin, trade.exchange, feeType) / 100,
           }),
-          carry: simulateCashAndCarry({
-            total: money,
-            leverage,
-            funding: trade.hyperliquidFunding,
-            costs: cashAndCarryCosts(feeType) / 100,
-          }),
+          carry:
+            fixedCosts === null
+              ? null
+              : simulateCashAndCarry({
+                  total: money,
+                  leverage,
+                  funding: trade.hyperliquidFunding,
+                  costs: cashAndCarryCosts(trade.coin, feeType) / 100,
+                  fixedCosts,
+                }),
         }
       : null,
   )
@@ -128,22 +136,23 @@
       <button type="button" onclick={() => dialog.close()}>Close</button>
     </div>
 
-    {#if hasCarry}
-      <div class="switch" role="group" aria-label="Strategy">
-        {#each strategies as option (option.value)}
-          <button
-            type="button"
-            aria-pressed={strategy === option.value}
-            onclick={() => (strategy = option.value)}
-          >
-            {option.label}
-          </button>
-        {/each}
-      </div>
-    {/if}
+    <div class="switch" role="group" aria-label="Strategy">
+      {#each STRATEGIES as option (option.value)}
+        <button
+          type="button"
+          aria-pressed={strategy === option.value}
+          onclick={() => (strategy = option.value)}
+        >
+          {option.label}
+        </button>
+      {/each}
+    </div>
 
     <p class="muted">
-      {#if strategy === 'carry'}
+      {#if strategy === 'carry' && usesBroker}
+        Buy the real asset and short the same amount on Hyperliquid. Leverage is
+        only for the short.
+      {:else if strategy === 'carry'}
         Buy the coin (spot) and short the same amount on Hyperliquid. Leverage is
         only for the short.
       {:else if trade.longHyperliquid}
@@ -175,6 +184,18 @@
           bind:value={leverageText}
         />
       </label>
+      {#if strategy === 'carry' && usesBroker}
+        <label class="wide">
+          Broker cost to buy and sell, in $
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            aria-invalid={brokerCost === null}
+            bind:value={brokerText}
+          />
+        </label>
+      {/if}
     </div>
 
     <div aria-live="polite">
@@ -183,6 +204,11 @@
       {/if}
       {#if leverage === null}
         <p class="hint">Leverage must be a number from 1 to 10, like 2 or 2.5.</p>
+      {/if}
+      {#if brokerCost === null}
+        <p class="hint">
+          Broker cost must be a number from 0 to 1000, like 0.70 or 5.
+        </p>
       {/if}
 
       {#if failed}
@@ -215,13 +241,15 @@
         {:else if selectedResult}
           <dl>
             {#if strategy === 'carry'}
-              <dt>Position, spot and short each</dt>
+              <dt>Position, {usesBroker ? 'asset' : 'spot'} and short each</dt>
               <dd>{formatDollars(selectedResult.position)}</dd>
             {/if}
             <dt>Funding earned</dt>
             <dd>{formatDollars(selectedResult.funding)}</dd>
             <dt>
-              Fees, {feeLabel}{#if strategy === 'carry'}, plus spot{/if}
+              Fees, {feeLabel}{#if strategy === 'carry'}, plus {usesBroker
+                  ? 'broker'
+                  : 'spot'}{/if}
             </dt>
             <dd>{formatDollars(selectedResult.fees)}</dd>
           </dl>
@@ -229,17 +257,19 @@
 
         {#if results}
           <dl class="compare">
-            {#each strategies as { label, value } (value)}
-              {const { profit, profitRate } = $derived(results[value])}
+            {#each STRATEGIES as { label, value } (value)}
+              {const result = $derived(results[value])}
               {const closing = $derived(closed[value])}
               <div class={{ selected: strategy === value }}>
                 <dt>{label}, profit</dt>
                 {#if closing}
                   <dd class="lower">Closed {formatDate(closing.date)}</dd>
+                {:else if !result}
+                  <dd>–</dd>
                 {:else}
-                  <dd class={profit < 0 ? 'lower' : 'higher'}>
-                    {formatDollars(profit)}
-                    <span>{formatGap(profitRate, 2)}</span>
+                  <dd class={result.profit < 0 ? 'lower' : 'higher'}>
+                    {formatDollars(result.profit)}
+                    <span>{formatGap(result.profitRate, 2)}</span>
                   </dd>
                 {/if}
               </div>
@@ -260,7 +290,7 @@
             days.
           </p>
         {/if}
-        {#if hasCarry && trade.hyperliquidDays < trade.periodDays}
+        {#if trade.hyperliquidDays < trade.periodDays}
           <p class="hint">
             Cash and carry: funding covers {trade.hyperliquidDays} of
             {trade.periodDays} days.
@@ -278,7 +308,7 @@
     <p class="muted note">
       Simple estimate from past data. Exchanges close positions earlier than
       this. No money is moved between the two sides.
-      {#if strategy === 'carry'}
+      {#if strategy === 'carry' && !usesBroker}
         Both sides on Hyperliquid, standard fees.
       {/if}
     </p>
@@ -367,6 +397,10 @@
     box-sizing: border-box;
     margin-top: 0.3rem;
     padding: 0.55rem 0.8rem;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
   }
 
   input[aria-invalid='true'] {

@@ -115,6 +115,21 @@ test('small fees are not rounded away', () => {
   assert.equal(coin, '0.135% fees, 14 days to earn back')
 })
 
+test('cash and carry with a real asset pays only the perp fees in percent', () => {
+  // Arrange
+  const feeTypes = ['mixed', 'maker', 'taker'] as const
+
+  // Act
+  const stock = feeTypes.map((type) => cashAndCarryCosts('xyz:NVDA', type))
+  const gold = feeTypes.map((type) => cashAndCarryCosts('xyz:GOLD', type))
+
+  // Assert
+  const wantStock = [0.012, 0.006, 0.018]
+  const wantGold = [0.12, 0.06, 0.18]
+  wantStock.forEach((want, i) => assertClose(stock[i], want))
+  wantGold.forEach((want, i) => assertClose(gold[i], want))
+})
+
 test('PAXG keeps the normal fees and cash and carry', () => {
   // Arrange
   const coin = 'PAXG'
@@ -122,9 +137,9 @@ test('PAXG keeps the normal fees and cash and carry', () => {
   // Act
   const exchanges = ['Binance', 'Bybit'] as const
   const costs = exchanges.map((name) => tradeCosts(coin, name, 'mixed'))
-  const carryCosts = cashAndCarryCosts('mixed')
+  const carryCosts = cashAndCarryCosts(coin, 'mixed')
 
-  // Assert: only xyz markets have no cash and carry.
+  // Assert: only xyz markets are bought at a broker.
   assertClose(costs[0], 0.015 + 0.045 + 0.02 + 0.05)
   assertClose(costs[1], 0.015 + 0.045 + 0.02 + 0.055)
   assertClose(carryCosts, 0.17)

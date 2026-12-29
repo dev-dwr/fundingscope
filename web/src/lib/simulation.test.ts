@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cashAndCarryCosts, tradeCosts } from './fees.ts'
+import { cashAndCarryCosts, DEFAULT_BROKER_COST, tradeCosts } from './fees.ts'
 import {
   findClosed,
   findClosedShort,
   formatDate,
   formatDollars,
+  parseBrokerCost,
   parseLeverage,
   parseMoney,
   priceMoves,
@@ -116,6 +117,26 @@ test('cash and carry pays the coin in full and shorts the same amount', () => {
   assertClose(got.profitRate, 0.0285)
 })
 
+test('cash and carry adds the broker costs in dollars once', () => {
+  // Arrange: a position of $750, so the perp fees are $1.50.
+  const settings = {
+    total: 1000,
+    leverage: 3,
+    funding: 0.04,
+    costs: 0.002,
+    fixedCosts: DEFAULT_BROKER_COST,
+  }
+
+  // Act
+  const got = simulateCashAndCarry(settings)
+
+  // Assert
+  assertClose(got.position, 750)
+  assertClose(got.fees, 1.5 + 0.7)
+  assertClose(got.profit, 30 - 2.2)
+  assertClose(got.profitRate, 0.0278)
+})
+
 test('cash and carry with leverage 1 uses half of the money', () => {
   // Arrange: negative funding, so the short pays.
   const settings = { total: 1000, leverage: 1, funding: -0.01, costs: 0.002 }
@@ -161,7 +182,7 @@ test('cash and carry pays the perp and spot fees of Hyperliquid', () => {
   const feeTypes = ['mixed', 'maker', 'taker'] as const
 
   // Act
-  const got = feeTypes.map(cashAndCarryCosts)
+  const got = feeTypes.map((feeType) => cashAndCarryCosts('BTC', feeType))
 
   // Assert
   assertClose(got[0], 0.17)
@@ -214,6 +235,17 @@ test('leverage must be from 1 to 10', () => {
 
   // Assert
   assert.deepEqual(got, [1, 2.5, 10, null, null, null])
+})
+
+test('broker cost must be from 0 to 1000', () => {
+  // Arrange
+  const texts = ['0', '0.70', '1000', '1000.01', '-1', '', '1,5', 'abc']
+
+  // Act
+  const got = texts.map(parseBrokerCost)
+
+  // Assert
+  assert.deepEqual(got, [0, 0.7, 1000, null, null, null, null, null])
 })
 
 test('dollars and dates are easy to read', () => {
