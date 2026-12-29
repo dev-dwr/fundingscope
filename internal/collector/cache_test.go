@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/swing"
 )
 
@@ -14,7 +15,7 @@ func TestCache_Refresh(t *testing.T) {
 	// Arrange: simple numbers, so the gap is exact.
 	hyperliquid := btcSource("Hyperliquid", 0.25)
 	binance := btcSource("Binance", 0.75)
-	cache := NewCache(hyperliquid, []Source{binance}, swing.NewLoader())
+	cache := NewCache(hyperliquid, []Source{binance}, swing.NewLoader(), match.NewChecker())
 	want := Quote{Rate: 0.75, Gap: 0.5}
 
 	// Act
@@ -35,7 +36,7 @@ func TestCache_Refresh(t *testing.T) {
 
 func TestCache_KeepsOldRatesWhenHyperliquidFails(t *testing.T) {
 	// Arrange: the first load works, then Hyperliquid goes down.
-	cache := NewCache(btcSource("Hyperliquid", 0.25), nil, swing.NewLoader())
+	cache := NewCache(btcSource("Hyperliquid", 0.25), nil, swing.NewLoader(), match.NewChecker())
 	if err := cache.Refresh(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -58,9 +59,9 @@ func TestCache_KeepsOldRatesWhenHyperliquidFails(t *testing.T) {
 func TestCache_PassesOnOpenInterest(t *testing.T) {
 	// Arrange
 	binance := Source{Name: "Binance", Fetch: func(context.Context) ([]exchange.Market, error) {
-		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, OpenInterestUSD: 9000000}}, nil
+		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, MarkPrice: 90000, OpenInterestUSD: 9000000}}, nil
 	}}
-	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance}, swing.NewLoader())
+	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance}, swing.NewLoader(), match.NewChecker())
 	want := Quote{Rate: 0.75, Gap: 0.5, OpenInterestUSD: 9000000}
 
 	// Act
@@ -128,9 +129,41 @@ func TestRow_PriceSwing(t *testing.T) {
 	}
 }
 
+func TestCache_LeavesOutWrongMatches(t *testing.T) {
+	// Arrange: PURR is a coin on Hyperliquid and a stock on Bybit. PEPE is the
+	// same coin on both, but in different units.
+	markets := func(list ...exchange.Market) func(context.Context) ([]exchange.Market, error) {
+		return func(context.Context) ([]exchange.Market, error) { return list, nil }
+	}
+	hyperliquid := Source{Name: "Hyperliquid", Fetch: markets(
+		exchange.Market{Symbol: "PEPE", Contract: "kPEPE", MarkPrice: 0.0000035},
+		exchange.Market{Symbol: "PURR", Contract: "PURR", MarkPrice: 0.05},
+	)}
+	bybit := Source{Name: "Bybit", Fetch: markets(
+		exchange.Market{Symbol: "PEPE", Contract: "1000PEPEUSDT", MarkPrice: 0.0000035},
+		exchange.Market{Symbol: "PURR", Contract: "PURRUSDT", MarkPrice: 6, OpenInterestUSD: 9000000},
+	)}
+	cache := NewCache(hyperliquid, []Source{bybit}, swing.NewLoader(), match.NewChecker())
+
+	// Act
+	err := cache.Refresh(context.Background())
+
+	// Assert: a missing quote has no rate and no open interest.
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	rows := cache.Snapshot().Rows
+	if _, found := rows[0].Quotes["Bybit"]; !found {
+		t.Error("PEPE must stay")
+	}
+	if got, found := rows[1].Quotes["Bybit"]; found {
+		t.Errorf("got %+v, want no PURR quote", got)
+	}
+}
+
 // btcSource is a fake exchange that has only BTC.
 func btcSource(name string, rate float64) Source {
 	return Source{Name: name, Fetch: func(context.Context) ([]exchange.Market, error) {
-		return []exchange.Market{{Symbol: "BTC", HourlyRate: rate}}, nil
+		return []exchange.Market{{Symbol: "BTC", HourlyRate: rate, MarkPrice: 90000}}, nil
 	}}
 }

@@ -16,10 +16,9 @@ type Source struct {
 }
 
 // Collect calls all sources at the same time. The result has the same order
-// as sources, and each item maps a coin to its market. If a source
-// fails, the error is logged and its map is empty.
-func Collect(ctx context.Context, sources []Source) []map[string]exchange.Market {
-	markets := make([]map[string]exchange.Market, len(sources))
+// as sources. If a source fails, the error is logged and its list is empty.
+func Collect(ctx context.Context, sources []Source) [][]exchange.Market {
+	markets := make([][]exchange.Market, len(sources))
 
 	var wg sync.WaitGroup
 	for i, source := range sources {
@@ -29,7 +28,7 @@ func Collect(ctx context.Context, sources []Source) []map[string]exchange.Market
 				log.Printf("%s is not available: %v", source.Name, err)
 				return
 			}
-			markets[i] = marketsByCoin(loaded)
+			markets[i] = loaded
 		})
 	}
 	wg.Wait()

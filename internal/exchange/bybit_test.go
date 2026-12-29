@@ -5,10 +5,10 @@ import "testing"
 func TestParseBybit(t *testing.T) {
 	// Arrange
 	data := []byte(`{"retCode": 0, "result": {"list": [
-		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8", "singleOpenInterestValue": "9000000.5"},
+		{"symbol": "BTCUSDT", "fundingRate": "0.00008", "fundingIntervalHour": "8", "singleOpenInterestValue": "9000000.5", "markPrice": "90000"},
 		{"symbol": "BTCUSDT-26MAR27", "fundingRate": "", "fundingIntervalHour": ""}
 	]}}`)
-	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, OpenInterestUSD: 9000000.5}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, MarkPrice: 90000, OpenInterestUSD: 9000000.5}
 
 	// Act
 	got, err := parseBybit(data)

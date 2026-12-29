@@ -23,7 +23,7 @@ func TestParseGate_OpenInterest(t *testing.T) {
 		{"name": "BTC_USDT", "funding_rate": "0.00008", "funding_interval": 28800,
 			"position_size": 200, "quanto_multiplier": "0.5", "mark_price": "90000"}
 	]`)
-	want := Market{Symbol: "BTC", Contract: "BTC_USDT", HourlyRate: 0.00001, OpenInterestUSD: 9000000}
+	want := Market{Symbol: "BTC", Contract: "BTC_USDT", HourlyRate: 0.00001, MarkPrice: 90000, OpenInterestUSD: 9000000}
 
 	// Act
 	got, err := parseGate(data)

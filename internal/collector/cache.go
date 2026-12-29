@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/funding"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/swing"
 )
 
@@ -45,14 +46,15 @@ type Cache struct {
 	hyperliquid Source
 	others      []Source
 	swings      *swing.Loader
+	matches     *match.Checker
 
 	mu       sync.RWMutex // protects snapshot
 	snapshot Snapshot
 }
 
 // NewCache creates an empty cache. Call Run to fill it.
-func NewCache(hyperliquid Source, others []Source, swings *swing.Loader) *Cache {
-	return &Cache{hyperliquid: hyperliquid, others: others, swings: swings}
+func NewCache(hyperliquid Source, others []Source, swings *swing.Loader, matches *match.Checker) *Cache {
+	return &Cache{hyperliquid: hyperliquid, others: others, swings: swings, matches: matches}
 }
 
 // Run refreshes the cache right away, and then again after every interval,
@@ -82,7 +84,10 @@ func (c *Cache) Refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load %s: %w", c.hyperliquid.Name, err)
 	}
-	otherMarkets := Collect(ctx, c.others)
+	otherMarkets := make([]map[string]exchange.Market, len(c.others))
+	for i, loaded := range Collect(ctx, c.others) {
+		otherMarkets[i] = marketsByCoin(c.matches.Filter(c.others[i].Name, markets, loaded))
+	}
 	snapshot := buildSnapshot(markets, c.others, otherMarkets)
 	for i, m := range markets {
 		snapshot.Rows[i].Swing = c.swings.Get(m.Contract)

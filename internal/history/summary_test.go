@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/store"
 )
 
@@ -117,7 +118,7 @@ func TestSummary_DoesNotIncludePaymentsAfterTheEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("save test payments: %v", err)
 	}
-	reader := NewReader(db, Source{Name: "Hyperliquid"}, nil)
+	reader := NewReader(db, Source{Name: "Hyperliquid"}, nil, match.NewChecker())
 
 	// Act
 	got, err := reader.Summary(ctx, Week)

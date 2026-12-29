@@ -63,7 +63,7 @@ func TestParseBinance_OpenInterest(t *testing.T) {
 	// Arrange: 100 coins at 90000 dollars.
 	rates := []byte(`[{"symbol": "BTCUSDT", "lastFundingRate": "0.00008", "markPrice": "90000"}]`)
 	openInterest := map[string]float64{"BTCUSDT": 100}
-	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, OpenInterestUSD: 9000000}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, MarkPrice: 90000, OpenInterestUSD: 9000000}
 
 	// Act
 	got, err := parseBinance(rates, []byte(`[]`), openInterest)

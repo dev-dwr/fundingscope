@@ -6,6 +6,7 @@
     addLiveData,
     filterByOpenInterest,
     LIVE,
+    historyDelay,
     loadHistory,
     loadSnapshot,
     OPEN_INTEREST,
@@ -29,7 +30,6 @@
   import Simulation from './lib/Simulation.svelte'
 
   const REFRESH_MS = 10_000
-  const HISTORY_REFRESH_MS = 5 * 60_000
 
   let snapshot = $state.raw<Snapshot | null>(null)
   let failed = $state(false)
@@ -97,10 +97,12 @@
 
     const controller = new AbortController()
     const { signal } = controller
+    let timer: ReturnType<typeof setTimeout> | undefined
 
     async function refreshHistory(period: Period) {
+      let loaded: History | null = null
       try {
-        const loaded = await loadHistory(period, signal)
+        loaded = await loadHistory(period, signal)
         if (signal.aborted) return
         history = loaded
         historyFailed = false
@@ -109,12 +111,12 @@
         console.error(error)
         historyFailed = true
       }
+      timer = setTimeout(() => refreshHistory(period), historyDelay(loaded))
     }
 
     refreshHistory(period)
-    const timer = setInterval(() => refreshHistory(period), HISTORY_REFRESH_MS)
     return () => {
-      clearInterval(timer)
+      clearTimeout(timer)
       controller.abort()
     }
   })

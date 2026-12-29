@@ -127,10 +127,12 @@ func parseHyperliquid(data []byte) ([]Market, error) {
 		if coin.IsDelisted {
 			continue
 		}
+		symbol, unit := splitUnit(coin.Name)
 		markets = append(markets, Market{
-			Symbol:          baseCoin(coin.Name),
+			Symbol:          symbol,
 			Contract:        coin.Name,
 			HourlyRate:      stats[i].Funding,
+			MarkPrice:       stats[i].MarkPrice / unit,
 			OpenInterestUSD: stats[i].OpenInterest * stats[i].MarkPrice, // coins to dollars
 		})
 	}

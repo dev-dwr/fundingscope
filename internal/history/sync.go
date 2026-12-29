@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/store"
 )
 
@@ -46,11 +47,13 @@ type Syncer struct {
 	store       *store.Store
 	hyperliquid Source
 	others      []Source
+	matches     *match.Checker
 }
 
-// NewSyncer creates a Syncer. Only coins listed on Hyperliquid are loaded.
-func NewSyncer(db *store.Store, hyperliquid Source, others []Source) *Syncer {
-	return &Syncer{store: db, hyperliquid: hyperliquid, others: others}
+// NewSyncer creates a Syncer. Only coins listed on Hyperliquid are loaded, and
+// no wrong matches.
+func NewSyncer(db *store.Store, hyperliquid Source, others []Source, matches *match.Checker) *Syncer {
+	return &Syncer{store: db, hyperliquid: hyperliquid, others: others, matches: matches}
 }
 
 // Run syncs right away, and then again after every interval, until ctx is
@@ -93,7 +96,9 @@ func (s *Syncer) Sync(ctx context.Context) error {
 				log.Printf("history: %v", err)
 				return
 			}
-			s.syncSource(ctx, source, onlyWanted(all, wanted))
+			// Decide with these prices before any payment is loaded.
+			right := s.matches.Filter(source.Name, markets, all)
+			s.syncSource(ctx, source, onlyWanted(right, wanted))
 		})
 	}
 	wg.Wait()

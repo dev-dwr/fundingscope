@@ -46,6 +46,7 @@ export type History = {
   to: string // the end, so midnight after the last day
   exchanges: ExchangeName[]
   rows: HistoryRow[]
+  pricesChecked: boolean // false while the server still leaves out an exchange
 }
 
 export type BiggestGap = Quote & {
@@ -90,6 +91,12 @@ export function loadHistory(
   signal: AbortSignal,
 ): Promise<History> {
   return loadJson(`/api/history?period=${period}`, signal)
+}
+
+// How long to wait before loading the history again. Right after the server
+// starts, exchanges can be missing until their prices are checked.
+export function historyDelay(history: History | null): number {
+  return history?.pricesChecked === false ? 10_000 : 5 * 60_000
 }
 
 export function loadPrices(

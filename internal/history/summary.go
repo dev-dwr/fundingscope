@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dev-dwr/fundingscope/internal/funding"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/store"
 )
 
@@ -47,11 +48,16 @@ type Summary struct {
 	To        time.Time `json:"to"`
 	Exchanges []string  `json:"exchanges"`
 	Rows      []Row     `json:"rows"`
+
+	// PricesChecked is false while an exchange is left out because its prices
+	// were not compared yet. The page then asks again soon.
+	PricesChecked bool `json:"pricesChecked"`
 }
 
 type savedSummary struct {
 	summary  Summary
 	loadedAt time.Time
+	version  int // of the price check
 }
 
 // Reader makes summaries from the payments database.
@@ -59,13 +65,15 @@ type Reader struct {
 	store       *store.Store
 	hyperliquid string
 	exchanges   []string
+	matches     *match.Checker
 
 	mu    sync.Mutex
 	saved map[Period]savedSummary
 }
 
 // NewReader creates a Reader that compares the others with Hyperliquid.
-func NewReader(db *store.Store, hyperliquid Source, others []Source) *Reader {
+// Saved payments of wrong matches are ignored.
+func NewReader(db *store.Store, hyperliquid Source, others []Source, matches *match.Checker) *Reader {
 	exchanges := []string{}
 	for _, source := range others {
 		exchanges = append(exchanges, source.Name)
@@ -74,17 +82,21 @@ func NewReader(db *store.Store, hyperliquid Source, others []Source) *Reader {
 		store:       db,
 		hyperliquid: hyperliquid.Name,
 		exchanges:   exchanges,
+		matches:     matches,
 		saved:       make(map[Period]savedSummary),
 	}
 }
 
 // Summary returns the funding paid in a valid period. Results stay in memory
-// for a few minutes.
+// for a few minutes, or until the price check changes its mind. A result from
+// before the first price check is not kept.
 func (r *Reader) Summary(ctx context.Context, period Period) (Summary, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if saved, ok := r.saved[period]; ok && time.Since(saved.loadedAt) < summaryAge {
+	version := r.matches.Version() // before reading, so a later change is noticed
+	checked := r.allChecked()
+	if saved, ok := r.saved[period]; ok && saved.version == version && time.Since(saved.loadedAt) < summaryAge {
 		return saved.summary, nil
 	}
 
@@ -100,10 +112,35 @@ func (r *Reader) Summary(ctx context.Context, period Period) (Summary, error) {
 		From:      from,
 		To:        to,
 		Exchanges: r.exchanges,
-		Rows:      buildRows(totals, r.hyperliquid),
+		Rows:      buildRows(r.withoutWrongMatches(totals), r.hyperliquid),
+
+		PricesChecked: checked,
 	}
-	r.saved[period] = savedSummary{summary: summary, loadedAt: now}
+	if version > 0 {
+		r.saved[period] = savedSummary{summary: summary, loadedAt: now, version: version}
+	}
 	return summary, nil
+}
+
+func (r *Reader) allChecked() bool {
+	for _, name := range r.exchanges {
+		if !r.matches.Checked(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// withoutWrongMatches also leaves out exchanges whose prices were not
+// compared yet, because their wrong matches are still unknown.
+func (r *Reader) withoutWrongMatches(totals []store.DailyTotal) []store.DailyTotal {
+	var right []store.DailyTotal
+	for _, total := range totals {
+		if total.Exchange == r.hyperliquid || r.matches.Allowed(total.Exchange, total.Coin) {
+			right = append(right, total)
+		}
+	}
+	return right
 }
 
 // buildRows compares every exchange with Hyperliquid, day by day.

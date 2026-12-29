@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dev-dwr/fundingscope/internal/exchange"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/store"
 )
 
@@ -15,7 +16,7 @@ func TestSync_LoadsAllPages(t *testing.T) {
 	// Arrange: 3 payments with 2 per page, so it needs 2 pages.
 	ctx := context.Background()
 	db := openTestStore(t)
-	syncer := NewSyncer(db, fakeSource("Hyperliquid", "BTC", 3), nil)
+	syncer := NewSyncer(db, fakeSource("Hyperliquid", "BTC", 3), nil, match.NewChecker())
 
 	// Act
 	err := syncer.Sync(ctx)
@@ -41,7 +42,7 @@ func TestSync_SecondRunAsksOnlyForNewPayments(t *testing.T) {
 		asked = after
 		return load(ctx, contract, after)
 	}
-	syncer := NewSyncer(db, source, nil)
+	syncer := NewSyncer(db, source, nil, match.NewChecker())
 	if err := syncer.Sync(ctx); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -67,7 +68,7 @@ func TestSync_SkipsCoinsNotOnHyperliquid(t *testing.T) {
 	db := openTestStore(t)
 	hyperliquid := fakeSource("Hyperliquid", "BTC", 1)
 	binance := fakeSource("Binance", "DOGE", 1)
-	syncer := NewSyncer(db, hyperliquid, []Source{binance})
+	syncer := NewSyncer(db, hyperliquid, []Source{binance}, match.NewChecker())
 
 	// Act
 	err := syncer.Sync(context.Background())
@@ -85,7 +86,7 @@ func TestSync_SkipsCoinsNotOnHyperliquid(t *testing.T) {
 func TestSync_NewestFirst(t *testing.T) {
 	// Arrange
 	db := openTestStore(t)
-	syncer := NewSyncer(db, fakeNewestFirst(), nil)
+	syncer := NewSyncer(db, fakeNewestFirst(), nil, match.NewChecker())
 
 	// Act
 	err := syncer.Sync(context.Background())
@@ -111,7 +112,7 @@ func TestSync_NewestFirst_SavesNothingWhenAPageFails(t *testing.T) {
 		}
 		return load(ctx, contract, cursor)
 	}
-	syncer := NewSyncer(db, source, nil)
+	syncer := NewSyncer(db, source, nil, match.NewChecker())
 
 	// Act
 	err := syncer.Sync(context.Background())
@@ -122,6 +123,87 @@ func TestSync_NewestFirst_SavesNothingWhenAPageFails(t *testing.T) {
 	}
 	if totals := allTotals(t, db); len(totals) != 0 {
 		t.Errorf("got %+v, want nothing saved", totals)
+	}
+}
+
+func TestStart_NoWrongMatchIsUsedOrSaved(t *testing.T) {
+	// Arrange: PURR is a stock on Binance, BTC is the same coin. The database
+	// still has old payments of both, from before this check existed.
+	ctx := context.Background()
+	db := openTestStore(t)
+	_, end := TimeRange(Week, time.Now())
+	old := end.Add(-24 * time.Hour)
+	var saved []store.Payment
+	for _, name := range []string{"Hyperliquid", "Binance"} {
+		for _, coin := range []string{"BTC", "PURR"} {
+			saved = append(saved, store.Payment{Exchange: name, Coin: coin, PaidAt: old, Rate: 0.25})
+		}
+	}
+	if err := db.Save(ctx, saved); err != nil {
+		t.Fatalf("save test payments: %v", err)
+	}
+
+	hyperliquid := pricedSource("Hyperliquid", map[string]float64{"BTC": 48000, "PURR": 0.05}, nil)
+	var asked []string
+	binance := pricedSource("Binance", map[string]float64{"BTC": 48010, "PURR": 6}, &asked)
+	matches := match.NewChecker()
+	syncer := NewSyncer(db, hyperliquid, []Source{binance}, matches)
+	reader := NewReader(db, hyperliquid, []Source{binance}, matches)
+
+	// Act: one visitor comes before the first price check, one after it.
+	before, beforeErr := reader.Summary(ctx, Week)
+	syncErr := syncer.Sync(ctx)
+	after, afterErr := reader.Summary(ctx, Week)
+
+	// Assert
+	if err := errors.Join(beforeErr, syncErr, afterErr); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if before.PricesChecked || !after.PricesChecked {
+		t.Errorf("prices checked: got %v and then %v, want false and then true",
+			before.PricesChecked, after.PricesChecked)
+	}
+	for _, row := range before.Rows {
+		if len(row.Quotes) != 0 {
+			t.Errorf("before the check: got %+v, want no quotes", row)
+		}
+	}
+	if len(asked) != 1 || asked[0] != "BTC" {
+		t.Errorf("loaded payments of %v, want only BTC", asked)
+	}
+	if len(after.Rows) != 2 {
+		t.Fatalf("got %d rows, want BTC and PURR", len(after.Rows))
+	}
+	if _, found := after.Rows[0].Quotes["Binance"]; !found {
+		t.Error("BTC must be there right after the check, not the result from memory")
+	}
+	if _, found := after.Rows[1].Quotes["Binance"]; found {
+		t.Error("the old PURR payments must be ignored")
+	}
+	if got := len(allTotals(t, db)); got != 4 {
+		t.Errorf("got %d saved totals, want all 4, nothing deleted", got)
+	}
+}
+
+// pricedSource is an exchange with prices and no new payments. It writes down
+// which contracts it was asked for, unless asked is nil.
+func pricedSource(name string, prices map[string]float64, asked *[]string) Source {
+	return Source{
+		Name:     name,
+		PageSize: 1,
+		Markets: func(context.Context) ([]exchange.Market, error) {
+			var markets []exchange.Market
+			for coin, price := range prices {
+				markets = append(markets, exchange.Market{Symbol: coin, Contract: coin, MarkPrice: price})
+			}
+			return markets, nil
+		},
+		Payments: func(_ context.Context, contract string, _ time.Time) ([]exchange.Payment, error) {
+			if asked != nil {
+				*asked = append(*asked, contract)
+			}
+			return nil, nil
+		},
 	}
 }
 

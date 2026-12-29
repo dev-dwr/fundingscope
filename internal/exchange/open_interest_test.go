@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestStartOpenInterest_FailedCall(t *testing.T) {
+func TestStartExtra_FailedCall(t *testing.T) {
 	// Arrange: a server that always answers with an error.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -19,9 +19,9 @@ func TestStartOpenInterest_FailedCall(t *testing.T) {
 	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001}
 
 	// Act
-	openInterest := <-startOpenInterest(context.Background(), server.URL, parseBitgetOpenInterest)
-	got, err := parseBitget(rates, openInterest)
+	tickers := <-startExtra(context.Background(), "test data is", server.URL, parseBitgetTickers)
+	got, err := parseBitget(rates, tickers)
 
-	// Assert: the rate is there, only the open interest is unknown.
+	// Assert: the rate is there, only the open interest and price are unknown.
 	checkOneMarket(t, got, err, want)
 }

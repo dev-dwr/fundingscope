@@ -11,7 +11,7 @@ func TestParseHyperliquid(t *testing.T) {
 		{"universe": [{"name": "BTC"}]},
 		[{"funding": "0.0000125", "openInterest": "100", "markPx": "90000"}]
 	]`)
-	want := Market{Symbol: "BTC", Contract: "BTC", HourlyRate: 0.0000125, OpenInterestUSD: 9000000}
+	want := Market{Symbol: "BTC", Contract: "BTC", HourlyRate: 0.0000125, MarkPrice: 90000, OpenInterestUSD: 9000000}
 
 	// Act
 	got, err := parseHyperliquid(data)

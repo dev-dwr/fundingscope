@@ -14,6 +14,7 @@ import (
 const (
 	okxURL             = "https://www.okx.com/api/v5/public/funding-rate?instId=ANY"
 	okxOpenInterestURL = "https://www.okx.com/api/v5/public/open-interest?instType=SWAP"
+	okxPricesURL       = "https://www.okx.com/api/v5/public/mark-price?instType=SWAP"
 
 	millisecondsPerHour = 60 * 60 * 1000
 )
@@ -38,17 +39,27 @@ type okxOpenInterestResponse struct {
 	} `json:"data"`
 }
 
+type okxPricesResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"msg"`
+	Data    []struct {
+		Symbol    string `json:"instId"`
+		MarkPrice string `json:"markPx"`
+	} `json:"data"`
+}
+
 // FetchOKX returns the current USDT markets from OKX.
 func FetchOKX(ctx context.Context) ([]Market, error) {
-	openInterest := startOpenInterest(ctx, okxOpenInterestURL, parseOKXOpenInterest)
+	openInterest := startExtra(ctx, "okx open interest is", okxOpenInterestURL, parseOKXOpenInterest)
+	prices := startExtra(ctx, "okx prices are", okxPricesURL, parseOKXPrices)
 	data, err := get(ctx, okxURL)
 	if err != nil {
 		return nil, fmt.Errorf("fetch okx: %w", err)
 	}
-	return parseOKX(data, <-openInterest)
+	return parseOKX(data, <-openInterest, <-prices)
 }
 
-func parseOKX(data []byte, openInterest map[string]float64) ([]Market, error) {
+func parseOKX(data []byte, openInterest, prices map[string]float64) ([]Market, error) {
 	var resp okxResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return nil, fmt.Errorf("parse okx: %w", err)
@@ -69,7 +80,7 @@ func parseOKX(data []byte, openInterest map[string]float64) ([]Market, error) {
 			log.Printf("skip okx %s: %v", r.Symbol, err)
 			continue
 		}
-		market, err := newMarket(coin, r.FundingRate, hours)
+		market, err := newMarket(coin, r.FundingRate, hours, prices[r.Symbol])
 		if err != nil {
 			log.Printf("skip okx %s: %v", r.Symbol, err)
 			continue
@@ -96,6 +107,23 @@ func parseOKXOpenInterest(data []byte) (map[string]float64, error) {
 		openInterest[item.Symbol] = numberOrZero(item.OpenInterest)
 	}
 	return openInterest, nil
+}
+
+// parseOKXPrices returns the mark price of one unit by contract.
+func parseOKXPrices(data []byte) (map[string]float64, error) {
+	var resp okxPricesResponse
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, fmt.Errorf("parse okx prices: %w", err)
+	}
+	if resp.Code != "0" {
+		return nil, fmt.Errorf("okx prices error %s: %s", resp.Code, resp.Message)
+	}
+
+	prices := make(map[string]float64)
+	for _, item := range resp.Data {
+		prices[item.Symbol] = numberOrZero(item.MarkPrice)
+	}
+	return prices, nil
 }
 
 // okxHours works out the funding interval from two payment times in

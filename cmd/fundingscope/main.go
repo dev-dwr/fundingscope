@@ -14,6 +14,7 @@ import (
 	"github.com/dev-dwr/fundingscope/internal/collector"
 	"github.com/dev-dwr/fundingscope/internal/exchange"
 	"github.com/dev-dwr/fundingscope/internal/history"
+	"github.com/dev-dwr/fundingscope/internal/match"
 	"github.com/dev-dwr/fundingscope/internal/prices"
 	"github.com/dev-dwr/fundingscope/internal/server"
 	"github.com/dev-dwr/fundingscope/internal/store"
@@ -119,14 +120,16 @@ func run() error {
 	swings := swing.NewLoader()
 	go swings.Run(ctx, swingInterval)
 
-	cache := collector.NewCache(hyperliquid, others, swings)
+	matches := match.NewChecker()
+
+	cache := collector.NewCache(hyperliquid, others, swings, matches)
 	go cache.Run(ctx, refreshInterval)
 	go binance.RunOpenInterest(ctx, binanceInterval)
 
-	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory)
+	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory, matches)
 	go syncer.Run(ctx, historyInterval)
 
-	past := history.NewReader(db, hyperliquidHistory, otherHistory)
+	past := history.NewReader(db, hyperliquidHistory, otherHistory, matches)
 
 	daily := prices.NewReader(exchange.FetchHyperliquidDailyCandles)
 

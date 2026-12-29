@@ -21,6 +21,7 @@ type bybitResponse struct {
 			Symbol      string `json:"symbol"`
 			FundingRate string `json:"fundingRate"`
 			Hours       string `json:"fundingIntervalHour"`
+			MarkPrice   string `json:"markPrice"`
 			// OpenInterest is in dollars and counts one side.
 			OpenInterest string `json:"singleOpenInterestValue"`
 		} `json:"list"`
@@ -58,7 +59,7 @@ func parseBybit(data []byte) ([]Market, error) {
 			log.Printf("skip bybit %s: %v", r.Symbol, err)
 			continue
 		}
-		market, err := newMarket(coin, r.FundingRate, hours)
+		market, err := newMarket(coin, r.FundingRate, hours, numberOrZero(r.MarkPrice))
 		if err != nil {
 			log.Printf("skip bybit %s: %v", r.Symbol, err)
 			continue

@@ -37,14 +37,14 @@ func TestParseBitget_OpenInterestCountsOneSide(t *testing.T) {
 	tickers := []byte(`{"code": "00000", "data": [
 		{"symbol": "BTCUSDT", "holdingAmount": "200", "markPrice": "90000"}
 	]}`)
-	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, OpenInterestUSD: 9000000}
+	want := Market{Symbol: "BTC", Contract: "BTCUSDT", HourlyRate: 0.00001, MarkPrice: 90000, OpenInterestUSD: 9000000}
 
 	// Act
-	openInterest, err := parseBitgetOpenInterest(tickers)
+	byContract, err := parseBitgetTickers(tickers)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	got, err := parseBitget(rates, openInterest)
+	got, err := parseBitget(rates, byContract)
 
 	// Assert
 	checkOneMarket(t, got, err, want)

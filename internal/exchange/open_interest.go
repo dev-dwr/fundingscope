@@ -7,37 +7,38 @@ import (
 	"time"
 )
 
-// openInterestTimeout is shorter than the time limit for the rates, so slow
-// open interest never costs us the rates.
-const openInterestTimeout = 5 * time.Second
+// extraTimeout is shorter than the time limit for the rates, so slow open
+// interest or prices never cost us the rates.
+const extraTimeout = 5 * time.Second
 
-// startOpenInterest loads open interest in the background, so it can run at
-// the same time as the rates. The channel gets one map from contract to
-// dollars. If the call fails, the error is logged and the map is empty.
-func startOpenInterest(
+// startExtra loads open interest or prices in the background, so it can run at
+// the same time as the rates. The channel gets one map by contract. If the
+// call fails, the error is logged and the map is empty.
+func startExtra[T any](
 	ctx context.Context,
+	what string, // for the log
 	address string,
-	parse func([]byte) (map[string]float64, error),
-) <-chan map[string]float64 {
-	result := make(chan map[string]float64, 1)
+	parse func([]byte) (map[string]T, error),
+) <-chan map[string]T {
+	result := make(chan map[string]T, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(ctx, openInterestTimeout)
+		ctx, cancel := context.WithTimeout(ctx, extraTimeout)
 		defer cancel()
 
-		openInterest, err := loadOpenInterest(ctx, address, parse)
+		loaded, err := loadExtra(ctx, address, parse)
 		if err != nil {
-			log.Printf("open interest is not available: %v", err)
+			log.Printf("%s not available: %v", what, err)
 		}
-		result <- openInterest
+		result <- loaded
 	}()
 	return result
 }
 
-func loadOpenInterest(
+func loadExtra[T any](
 	ctx context.Context,
 	address string,
-	parse func([]byte) (map[string]float64, error),
-) (map[string]float64, error) {
+	parse func([]byte) (map[string]T, error),
+) (map[string]T, error) {
 	data, err := get(ctx, address)
 	if err != nil {
 		return nil, err
@@ -46,7 +47,7 @@ func loadOpenInterest(
 }
 
 // numberOrZero reads a number sent as text. Missing or broken text gives 0,
-// which means unknown for open interest.
+// which means unknown for open interest and prices.
 func numberOrZero(text string) float64 {
 	number, err := strconv.ParseFloat(text, 64)
 	if err != nil {

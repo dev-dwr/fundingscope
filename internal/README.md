@@ -22,8 +22,9 @@ Past payments, every hour
 | `exchange` | Gets data, one file per exchange | `funding` |
 | `store` | Saves payments in SQLite | nothing |
 | `swing` | Loads daily prices and calculates the price swing | `exchange`, `funding` |
-| `collector` | Keeps the latest rates in memory | `exchange`, `funding`, `swing` |
-| `history` | Loads missing payments and adds them up | `exchange`, `store`, `funding` |
+| `match` | Finds coins that only share a name | `exchange` |
+| `collector` | Keeps the latest rates in memory | `exchange`, `funding`, `match`, `swing` |
+| `history` | Loads missing payments and adds them up | `exchange`, `store`, `funding`, `match` |
 | `prices` | Loads daily prices for the simulation | `exchange`, `history` |
 | `server` | The API and the web page | `collector`, `history`, `prices` |
 
@@ -36,9 +37,16 @@ Exchanges usually pay every 1, 4 or 8 hours, but this can change. Live rates are
 
 ### Coins have one common name
 
-`kPEPE`, `1000PEPE` and `PEPE` all become `PEPE`. This is safe for funding, because it is a percentage. `Contract` keeps the exchange's own name for later calls.
+`kPEPE`, `1000PEPE` and `PEPE` all become `PEPE`. This is safe for funding, because it is a percentage. Prices are divided by the unit size. `Contract` keeps the exchange's own name for later calls.
 
-Coins are matched only by name. Two different coins with the same name would be compared by mistake.
+### The same name can be a different asset
+
+PURR is a coin on Hyperliquid and a stock on other exchanges. So we compare the mark prices. If a price is more than 35% away from Hyperliquid's, that exchange is left out for this coin: in the live rates, the open interest and the history. 35% is a lot on purpose, so a coin in a crash is not hidden by mistake.
+
+- A market with a missing price keeps its last decision. Without one, it stays.
+- After a start, an exchange is used only when at least one of its prices was compared. The history sync checks the prices before it loads payments. While an exchange is still missing, the page asks for the history again after 10 seconds.
+- Wrong payments that are already saved stay in the database. They are ignored when reading.
+- The log gets one line when a market is left out, not one every 30 seconds.
 
 ### One exchange can fail
 

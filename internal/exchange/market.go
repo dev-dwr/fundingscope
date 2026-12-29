@@ -14,6 +14,7 @@ type Market struct {
 	Symbol          string  // base coin, for example BTC or PEPE
 	Contract        string  // the exchange's own name, for example 1000PEPEUSDT
 	HourlyRate      float64 // fraction: 0.0001 means 0.01%
+	MarkPrice       float64 // dollars for one base coin, 0 means unknown
 	OpenInterestUSD float64 // one side only, 0 means unknown
 }
 
@@ -38,8 +39,9 @@ type Cursor struct {
 	Page   int       // page number, starting at 1
 }
 
-// newMarket builds a Market from a rate that covers the given hours.
-func newMarket(coin, rateText string, hours int) (Market, error) {
+// newMarket builds a Market from a rate that covers the given hours. The price
+// is for one unit, for example 1000 PEPE, and 0 means unknown.
+func newMarket(name, rateText string, hours int, unitPrice float64) (Market, error) {
 	rate, err := strconv.ParseFloat(rateText, 64)
 	if err != nil {
 		return Market{}, fmt.Errorf("parse rate: %w", err)
@@ -48,18 +50,28 @@ func newMarket(coin, rateText string, hours int) (Market, error) {
 	if err != nil {
 		return Market{}, err
 	}
-	return Market{Symbol: baseCoin(coin), HourlyRate: hourly}, nil
+	coin, unit := splitUnit(name)
+	return Market{Symbol: coin, HourlyRate: hourly, MarkPrice: unitPrice / unit}, nil
 }
 
-// baseCoin removes the unit size from a coin name, so that kPEPE,
-// 1000PEPE and PEPE1000 all become PEPE. Funding is a percentage,
-// so the unit size does not change the rate.
-func baseCoin(name string) string {
-	name = strings.TrimPrefix(name, "k")
-	for _, unit := range []string{"1000000", "10000", "1000"} {
-		if coin, found := strings.CutPrefix(name, unit); found {
-			return coin
+// splitUnit splits a coin name into the base coin and the unit size, so that
+// kPEPE, 1000PEPE and PEPE1000 all become PEPE and 1000. Funding is a
+// percentage, so the unit size does not change the rate, only the price.
+func splitUnit(name string) (coin string, unit float64) {
+	unit = 1
+	if coin, found := strings.CutPrefix(name, "k"); found {
+		name, unit = coin, 1000
+	}
+	for _, prefix := range []struct {
+		text string
+		size float64
+	}{{"1000000", 1000000}, {"10000", 10000}, {"1000", 1000}} {
+		if coin, found := strings.CutPrefix(name, prefix.text); found {
+			return coin, unit * prefix.size
 		}
 	}
-	return strings.TrimSuffix(name, "1000")
+	if coin, found := strings.CutSuffix(name, "1000"); found {
+		return coin, unit * 1000
+	}
+	return name, unit
 }
