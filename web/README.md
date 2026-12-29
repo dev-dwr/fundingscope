@@ -62,6 +62,7 @@ The math is in plain TypeScript files in `src/lib`, without any page code. That 
 | File in `src/lib` | What it does |
 |---|---|
 | `funding.ts` | Loads the data, finds the best trade, sorts and formats |
+| `priceDifference.ts` | Compares the prices of both sides of a trade |
 | `simulation.ts` | Calculates profits, and when a position is closed |
 | `fees.ts` | The fees of each exchange and the broker |
 | `markets.ts` | Stocks and commodities: their names and the saved filter |

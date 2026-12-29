@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,10 +17,11 @@ import (
 
 const refreshTimeout = 10 * time.Second
 
-// Quote is the hourly rate and open interest of one coin on one exchange.
+// Quote is the hourly rate, mark price and open interest of one coin on one exchange.
 type Quote struct {
 	Rate            float64 `json:"rate"`
 	Gap             float64 `json:"gap"`                       // compared to Hyperliquid
+	MarkPrice       float64 `json:"markPrice,omitempty"`       // dollars for one coin, left out when unknown or old
 	OpenInterestUSD float64 `json:"openInterestUsd,omitempty"` // left out when unknown
 }
 
@@ -28,7 +31,8 @@ type Row struct {
 	Contract        string           `json:"-"` // Hyperliquid's own name, for example kPEPE
 	OpenInterestUSD float64          `json:"openInterestUsd"`
 	Hyperliquid     float64          `json:"hyperliquid"`
-	Quotes          map[string]Quote `json:"quotes"` // key is the exchange name
+	MarkPrice       float64          `json:"markPrice,omitempty"` // on Hyperliquid, left out when unknown or old
+	Quotes          map[string]Quote `json:"quotes"`              // key is the exchange name
 
 	*swing.Swing // price swing of the last 30 days, left out when unknown
 }
@@ -75,13 +79,15 @@ func (c *Cache) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Refresh loads all rates once. If Hyperliquid fails, the old snapshot stays.
+// Refresh loads all rates once. If Hyperliquid fails, the old snapshot stays,
+// but without its prices.
 func (c *Cache) Refresh(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
 
 	markets, err := c.hyperliquid.Fetch(ctx)
 	if err != nil {
+		c.dropPrices()
 		return fmt.Errorf("load %s: %w", c.hyperliquid.Name, err)
 	}
 	otherMarkets := make([]map[string]exchange.Market, len(c.others))
@@ -97,6 +103,24 @@ func (c *Cache) Refresh(ctx context.Context) error {
 	defer c.mu.Unlock()
 	c.snapshot = snapshot
 	return nil
+}
+
+// dropPrices replaces the snapshot with a copy that has no prices. The page
+// compares prices right now, so old ones would be wrong.
+func (c *Cache) dropPrices() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	rows := slices.Clone(c.snapshot.Rows)
+	for i := range rows {
+		rows[i].MarkPrice = 0
+		rows[i].Quotes = maps.Clone(rows[i].Quotes)
+		for name, quote := range rows[i].Quotes {
+			quote.MarkPrice = 0
+			rows[i].Quotes[name] = quote
+		}
+	}
+	c.snapshot.Rows = rows
 }
 
 // Snapshot returns the last good snapshot. Its UpdatedAt is zero if
@@ -123,6 +147,7 @@ func buildSnapshot(markets []exchange.Market, others []Source, otherMarkets []ma
 			quotes[source.Name] = Quote{
 				Rate:            other.HourlyRate,
 				Gap:             funding.Gap(other.HourlyRate, m.HourlyRate),
+				MarkPrice:       currentPrice(other),
 				OpenInterestUSD: other.OpenInterestUSD,
 			}
 		}
@@ -131,8 +156,17 @@ func buildSnapshot(markets []exchange.Market, others []Source, otherMarkets []ma
 			Contract:        m.Contract,
 			OpenInterestUSD: m.OpenInterestUSD,
 			Hyperliquid:     m.HourlyRate,
+			MarkPrice:       currentPrice(m),
 			Quotes:          quotes,
 		})
 	}
 	return snapshot
+}
+
+// currentPrice returns 0 for an old price, so it is left out like an unknown one.
+func currentPrice(m exchange.Market) float64 {
+	if m.PriceIsOld {
+		return 0
+	}
+	return m.MarkPrice
 }

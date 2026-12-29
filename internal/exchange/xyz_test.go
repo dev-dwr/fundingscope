@@ -105,6 +105,9 @@ func TestHyperliquid_KeepsLastGoodXYZMarkets(t *testing.T) {
 			if got[0].MarkPrice != 3600 || got[0].OpenInterestUSD != 36000 {
 				t.Errorf("got %+v, want the last good values", got[0])
 			}
+			if !got[0].PriceIsOld || got[1].PriceIsOld {
+				t.Errorf("got %+v, want an old price only for xyz:GOLD", got)
+			}
 		})
 	}
 }

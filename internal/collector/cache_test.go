@@ -16,7 +16,7 @@ func TestCache_Refresh(t *testing.T) {
 	hyperliquid := btcSource("Hyperliquid", 0.25)
 	binance := btcSource("Binance", 0.75)
 	cache := NewCache(hyperliquid, []Source{binance}, swing.NewLoader(), match.NewChecker())
-	want := Quote{Rate: 0.75, Gap: 0.5}
+	want := Quote{Rate: 0.75, Gap: 0.5, MarkPrice: 90000}
 
 	// Act
 	err := cache.Refresh(context.Background())
@@ -56,13 +56,79 @@ func TestCache_KeepsOldRatesWhenHyperliquidFails(t *testing.T) {
 	}
 }
 
+func TestCache_LeavesOutPricesWhenHyperliquidFails(t *testing.T) {
+	// Arrange: the first load works, then Hyperliquid goes down.
+	binance := Source{Name: "Binance", Fetch: func(context.Context) ([]exchange.Market, error) {
+		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, MarkPrice: 90000, OpenInterestUSD: 9000000}}, nil
+	}}
+	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance}, swing.NewLoader(), match.NewChecker())
+	if err := cache.Refresh(context.Background()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	before := cache.Snapshot()
+	cache.hyperliquid.Fetch = func(context.Context) ([]exchange.Market, error) {
+		return nil, errors.New("server is down")
+	}
+	want := Quote{Rate: 0.75, Gap: 0.5, OpenInterestUSD: 9000000}
+
+	// Act
+	_ = cache.Refresh(context.Background()) // another test checks the error
+
+	// Assert: only the prices are gone.
+	row := cache.Snapshot().Rows[0]
+	if row.MarkPrice != 0 || row.Hyperliquid != 0.25 {
+		t.Errorf("got %+v, want the old rate without a price", row)
+	}
+	if got := row.Quotes["Binance"]; got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if before.Rows[0].MarkPrice != 90000 || before.Rows[0].Quotes["Binance"].MarkPrice != 90000 {
+		t.Error("a snapshot that someone is reading must not change")
+	}
+}
+
+func TestCache_LeavesOutOnlyTheOldPrice(t *testing.T) {
+	// Arrange: the stocks and commodities could not be updated.
+	hyperliquid := Source{Name: "Hyperliquid", Fetch: func(context.Context) ([]exchange.Market, error) {
+		return []exchange.Market{
+			{Symbol: "xyz:GOLD", HourlyRate: 0.25, MarkPrice: 3600, PriceIsOld: true, OpenInterestUSD: 36000},
+			{Symbol: "xyz:NVDA", HourlyRate: 0.25, MarkPrice: 100, PriceIsOld: true},
+		}, nil
+	}}
+	gate := Source{Name: "Gate", Fetch: func(context.Context) ([]exchange.Market, error) {
+		return []exchange.Market{
+			{Symbol: "xyz:GOLD", HourlyRate: 0.75, MarkPrice: 3610},
+			{Symbol: "xyz:NVDA", HourlyRate: 0.75, MarkPrice: 900},
+		}, nil
+	}}
+	cache := NewCache(hyperliquid, []Source{gate}, swing.NewLoader(), match.NewChecker())
+
+	// Act
+	err := cache.Refresh(context.Background())
+
+	// Assert: the old price is still used to find the wrong NVDA.
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	rows := cache.Snapshot().Rows
+	if gold := rows[0]; gold.MarkPrice != 0 || gold.Hyperliquid != 0.25 || gold.OpenInterestUSD != 36000 {
+		t.Errorf("got %+v, want everything except the price", gold)
+	}
+	if got := rows[0].Quotes["Gate"].MarkPrice; got != 3610 {
+		t.Errorf("got Gate price %v, want 3610", got)
+	}
+	if got, found := rows[1].Quotes["Gate"]; found {
+		t.Errorf("got %+v, want no NVDA quote", got)
+	}
+}
+
 func TestCache_PassesOnOpenInterest(t *testing.T) {
 	// Arrange
 	binance := Source{Name: "Binance", Fetch: func(context.Context) ([]exchange.Market, error) {
 		return []exchange.Market{{Symbol: "BTC", HourlyRate: 0.75, MarkPrice: 90000, OpenInterestUSD: 9000000}}, nil
 	}}
 	cache := NewCache(btcSource("Hyperliquid", 0.25), []Source{binance}, swing.NewLoader(), match.NewChecker())
-	want := Quote{Rate: 0.75, Gap: 0.5, OpenInterestUSD: 9000000}
+	want := Quote{Rate: 0.75, Gap: 0.5, MarkPrice: 90000, OpenInterestUSD: 9000000}
 
 	// Act
 	err := cache.Refresh(context.Background())
@@ -76,7 +142,7 @@ func TestCache_PassesOnOpenInterest(t *testing.T) {
 	}
 }
 
-func TestQuote_LeavesOutUnknownOpenInterest(t *testing.T) {
+func TestQuote_LeavesOutUnknownValues(t *testing.T) {
 	// Arrange
 	quote := Quote{Rate: 0.75, Gap: 0.5}
 	want := `{"rate":0.75,"gap":0.5}`

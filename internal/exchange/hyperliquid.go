@@ -85,10 +85,20 @@ func (h *Hyperliquid) fetchXYZ(ctx context.Context) []Market {
 	defer h.mu.Unlock()
 	if err != nil {
 		log.Printf("hyperliquid stocks and commodities, keeping old values: %v", err)
-		return h.xyz
+		return withOldPrices(h.xyz)
 	}
 	h.xyz = markets
 	return markets
+}
+
+// withOldPrices returns a copy where all prices are marked as old. The prices
+// stay, because the match package still needs them.
+func withOldPrices(markets []Market) []Market {
+	old := slices.Clone(markets)
+	for i := range old {
+		old[i].PriceIsOld = true
+	}
+	return old
 }
 
 func (h *Hyperliquid) loadXYZ(ctx context.Context) ([]Market, error) {

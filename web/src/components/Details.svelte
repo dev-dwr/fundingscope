@@ -20,6 +20,12 @@
     type View,
   } from '../lib/funding'
   import { displayName } from '../lib/markets'
+  import {
+    formatPrice,
+    formatPriceDifference,
+    priceDifference,
+    priceResult,
+  } from '../lib/priceDifference'
   import Simulation from './Simulation.svelte'
   import type { SimulationForm } from '../lib/simulation'
 
@@ -31,6 +37,7 @@
     view: View
     history: History | null // null in live views
     minOpenInterest: number
+    pricesAreLive: boolean // false when the last live update failed
     feeType: FeeType
     form: SimulationForm
     onClose: () => void
@@ -44,6 +51,7 @@
     view,
     history,
     minOpenInterest,
+    pricesAreLive,
     feeType = $bindable(),
     form = $bindable(),
     onClose,
@@ -72,6 +80,16 @@
         : null
     },
   )
+
+  // The prices of the best trade. Null hides the line.
+  const priceNow = $derived.by(() => {
+    if (!row || !best || !pricesAreLive) return null
+    const hyperliquid = row.markPrice
+    const other = row.quotes[best.exchange]?.markPrice
+    const difference = priceDifference(hyperliquid, other, best.longHyperliquid)
+    if (!hyperliquid || !other || difference === null) return null
+    return { hyperliquid, other, difference }
+  })
 
   const simulated = $derived.by((): SimulatedTrade | null => {
     if (!row || !best || !history || view.days === null) return null
@@ -126,6 +144,28 @@
         )}
         {@render fact('Fees', formatFees(coin, best.exchange, feeType))}
         {@render fact('To earn back', formatEarnBack(coin, best, feeType))}
+        {#if priceNow}
+          <div class="price">
+            <dt>
+              <button type="button" class="hint" aria-describedby="price-hint">
+                Price now
+              </button>
+              <span id="price-hint" role="tooltip">
+                Mark prices, updated about every 30 seconds. You win or lose
+                this only if both prices are equal again when you close.
+              </span>
+            </dt>
+            <dd>
+              <span class={priceResult(priceNow.difference)}>
+                {formatPriceDifference(priceNow.difference)}
+              </span>
+              <span class="prices">
+                HL {formatPrice(priceNow.hyperliquid)}, {best.exchange}
+                {formatPrice(priceNow.other)}
+              </span>
+            </dd>
+          </div>
+        {/if}
       </dl>
     {:else if showsDays}
       <p class="muted">No best trade in this period, so nothing to simulate.</p>
@@ -290,6 +330,64 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.75rem;
     margin: 1rem 0 0;
+  }
+
+  .price {
+    position: relative;
+    grid-column: 1 / -1;
+  }
+
+  .price dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1rem;
+  }
+
+  .prices {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .profit {
+    color: var(--profit);
+  }
+
+  .loss {
+    color: var(--loss);
+  }
+
+  .even {
+    color: var(--muted);
+  }
+
+  .hint {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+    cursor: help;
+  }
+
+  [role='tooltip'] {
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: none;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--background);
+    color: var(--text);
+  }
+
+  .hint:hover + [role='tooltip'],
+  .hint:focus + [role='tooltip'] {
+    display: block;
   }
 
   .swing {

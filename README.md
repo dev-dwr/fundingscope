@@ -100,6 +100,7 @@ A stronger color means a bigger gap between the two exchanges.
 | **Typical day** | The middle value of all days, so a few wild days don't change it much |
 | **Days on this side** | How often this trade earned |
 | **To earn back** | Days until the fees for opening and closing are paid |
+| **Price now** | The price difference between the two sides right now. You win or lose it only if both prices are equal again when you close |
 | **Max rise** | The biggest price rise in 30 days, the worst case for a short |
 | **Max drop** | The biggest price drop in 30 days, the worst case for a long |
 
@@ -135,11 +136,11 @@ With 3x leverage, a move of about 33% closes a position.
 
 | Address | What it returns |
 |---|---|
-| `/api/funding` | Live rates, open interest and price swing |
+| `/api/funding` | Live rates, mark prices, open interest and price swing |
 | `/api/history?period=week` | Paid funding for `8h`, `day`, `week`, `month` or `3months` |
 | `/api/prices?coin=ENA&period=month` | Daily prices for `week`, `month` or `3months` |
 
-Rates are fractions: `0.0000125` means 0.00125%. Stocks and commodities start with `xyz:`, like `xyz:GOLD`.
+Rates are fractions: `0.0000125` means 0.00125%. `markPrice` is in dollars for one coin, also when an exchange trades 1000 at once. It is left out when it is unknown or old. Stocks and commodities start with `xyz:`, like `xyz:GOLD`.
 
 ### Checks
 

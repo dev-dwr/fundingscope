@@ -236,6 +236,7 @@
       {view}
       {history}
       {minOpenInterest}
+      pricesAreLive={!failed}
       bind:feeType
       bind:form
       onClose={closeDetails}

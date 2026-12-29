@@ -58,6 +58,8 @@ They are in the same list as the coins, so they use the same loading loops and p
 
 The other exchanges are loaded at the same time. If one fails, the rest still show. Only Hyperliquid is required, because every row starts from it. If it fails, the last good rates stay. If only the xyz dex fails, its last good markets stay and the coins are still updated.
 
+Old mark prices are left out of the API, because the page compares prices right now. The price check above still uses them.
+
 ### Live rates are in memory
 
 They are small and only useful while they are fresh, so they don't need a database. After a restart they are back in a few seconds.

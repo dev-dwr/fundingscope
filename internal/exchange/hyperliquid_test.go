@@ -50,6 +50,18 @@ func TestParseHyperliquid_SkipsDelisted(t *testing.T) {
 	}
 }
 
+func TestParseHyperliquid_NoPrice(t *testing.T) {
+	// Arrange
+	data := []byte(`[{"universe": [{"name": "BTC"}]}, [{"funding": "0.25", "openInterest": "100", "markPx": null}]]`)
+	want := Market{Symbol: "BTC", Contract: "BTC", HourlyRate: 0.25}
+
+	// Act
+	got, err := parseHyperliquid(data)
+
+	// Assert
+	checkOneMarket(t, got, err, want)
+}
+
 func TestParseHyperliquidCandles(t *testing.T) {
 	// Arrange
 	data := []byte(`[{"t": 1795824000000, "s": "kPEPE", "i": "1d", "o": "0.0035", "c": "0.0034", "h": "0.0036", "l": "0.0033"}]`)

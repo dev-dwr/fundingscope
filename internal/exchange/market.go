@@ -15,6 +15,7 @@ type Market struct {
 	Contract        string  // the exchange's own name, for example 1000PEPEUSDT
 	HourlyRate      float64 // fraction: 0.0001 means 0.01%
 	MarkPrice       float64 // dollars for one base coin, 0 means unknown
+	PriceIsOld      bool    // the last update failed, so the values are from an older one
 	OpenInterestUSD float64 // one side only, 0 means unknown
 }
 

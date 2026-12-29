@@ -6,6 +6,7 @@ export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
 export type Quote = {
   rate: number
   gap: number // compared to Hyperliquid
+  markPrice?: number // in dollars for one coin, missing when unknown or old
   openInterestUsd?: number // missing when unknown
   typicalGap?: number // median of the daily gaps, only in past views
   positiveDays?: number // only in past views
@@ -27,6 +28,7 @@ export type Row = Partial<PriceSwing> & {
   coin: string
   openInterestUsd: number | null
   hyperliquid: number
+  markPrice?: number // on Hyperliquid, missing when unknown or old
   days?: number // only in past views
   quotes: QuotesByExchange
 }
@@ -39,7 +41,10 @@ export type Snapshot = {
 
 export type Period = '8h' | 'day' | 'week' | 'month' | '3months'
 
-export type HistoryRow = Omit<Row, 'openInterestUsd' | keyof PriceSwing>
+export type HistoryRow = Omit<
+  Row,
+  'openInterestUsd' | 'markPrice' | keyof PriceSwing
+>
 
 export type History = {
   period: Period
@@ -83,7 +88,9 @@ const MIN_GAP = 1e-9
 // Loading
 
 export function loadSnapshot(): Promise<Snapshot> {
-  return loadJson('/api/funding')
+  // Without a limit, a server that hangs would leave old data on the page
+  // without a warning.
+  return loadJson('/api/funding', AbortSignal.timeout(10_000))
 }
 
 export function loadHistory(
@@ -192,8 +199,8 @@ export const VIEWS: View[] = [
   OPEN_INTEREST,
 ]
 
-// Past payments have no open interest and no price swing, so both come from
-// the live data.
+// Past payments have no open interest, mark price and price swing, so these
+// come from the live data.
 export function addLiveData(rows: HistoryRow[], liveRows: Row[]): Row[] {
   const byCoin = new Map(liveRows.map((row) => [row.coin, row]))
   return rows.map((row) => {
@@ -201,12 +208,13 @@ export function addLiveData(rows: HistoryRow[], liveRows: Row[]): Row[] {
     const quotes: QuotesByExchange = {}
     for (const [name, quote] of Object.entries(row.quotes)) {
       const exchange = name as ExchangeName
-      const openInterestUsd = live?.quotes[exchange]?.openInterestUsd
-      quotes[exchange] = { ...quote, openInterestUsd }
+      const { openInterestUsd, markPrice } = live?.quotes[exchange] ?? {}
+      quotes[exchange] = { ...quote, openInterestUsd, markPrice }
     }
     return {
       ...row,
       openInterestUsd: live?.openInterestUsd ?? null,
+      markPrice: live?.markPrice,
       dailySwing: live?.dailySwing,
       maxRise: live?.maxRise,
       maxDrop: live?.maxDrop,
@@ -473,7 +481,7 @@ export function gapStrength(gap: number, view: View): number {
 }
 
 // The API sends fractions, so 0.0000125 becomes 0.00125%.
-function toPercent(fraction: number, digits: number): number {
+export function toPercent(fraction: number, digits: number): number {
   const rounded = Number((fraction * 100).toFixed(digits))
   return rounded === 0 ? 0 : rounded // turns -0 into 0
 }
