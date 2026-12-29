@@ -70,10 +70,10 @@ The difference between the other exchange and Hyperliquid (HL).
 
 | Color | What earned funding |
 |---|---|
-| 🟢 Green | Long HL, short the other exchange |
-| 🔴 Red | Short HL, long the other exchange |
+| Teal | Long HL, short the other exchange |
+| Amber | Short HL, long the other exchange |
 
-**5/7 days** means that the gap was green on 5 of 7 days.
+A bigger gap has a stronger color. Each view has its own scale.
 
 ### Best trade
 
@@ -81,20 +81,27 @@ The difference between the other exchange and Hyperliquid (HL).
 |---|---|
 | **0.0173%** | Profit on a typical day, before fees |
 | **short HL, long Gate** | What to open on each exchange |
+
+**Live**, **8 Hours** and **Day** show the biggest gap here instead.
+
+Click **Simulate** to see more about the trade:
+
+| In the panel | What it means |
+|---|---|
 | **82/90 days** | How often this direction earned |
 | **0.13% fees, 8 days to earn back** | Days until opening and closing both sides is paid for |
 
 > **Tip:** look at the days first, then at the profit. A big profit on a few days is often just luck.
 
-### Price swing
+### Swing
 
-How much the price moved in the last 30 days. Use it to choose your leverage.
+How much the price moved in the last 30 days. Use it to choose your leverage. The table shows the typical day on wide screens, the panel shows the rest.
 
 | On the page | What it means |
 |---|---|
-| **6% per day** | Low to high on a typical day |
-| **max rise +41%** | The worst case for a short |
-| **max drop -28%** | The worst case for a long |
+| **6%** | Low to high on a typical day |
+| **Max rise +41%** | The worst case for a short |
+| **Max drop -28%** | The worst case for a long |
 
 With 3x leverage, a move of about 33% against you closes the position.
 

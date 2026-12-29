@@ -71,6 +71,10 @@ export type SimulatedTrade = {
   longHyperliquid: boolean
   funding: number // earned in the whole period, can be negative
   fundingDays: number
+  profit: number // on a typical day, always above zero
+  profitDays?: number // days with a gap on the side of this trade
+  maxRise?: number // in the last 30 full days
+  maxDrop?: number // zero or negative
   hyperliquidFunding: number // paid to a short in the whole period, can be negative
   hyperliquidDays: number // can be more than fundingDays
   period: Period
@@ -124,14 +128,18 @@ export type View = {
   period: Period | null // null means live data
   digits: number
   days: number | null // only in views where counting days is useful
+  strongGap: number // in percent, this gap and bigger ones get the full color
   about: string
 }
 
+// About 1 in 10 gaps was bigger than strongGap in December 2026, so every view
+// has weak and strong colors.
 export const LIVE: View = {
   label: 'Live',
   period: null,
   digits: 5,
   days: null,
+  strongGap: 0.004,
   about: 'Current funding rates per hour.',
 }
 
@@ -140,6 +148,7 @@ export const OPEN_INTEREST: View = {
   period: null,
   digits: 0,
   days: null,
+  strongGap: 0,
   about: 'The value of all open positions now, in US dollars. One side only.',
 }
 
@@ -150,6 +159,7 @@ export const VIEWS: View[] = [
     period: '8h',
     digits: 4,
     days: null,
+    strongGap: 0.025,
     about: 'Funding paid in the last full block of 8 hours.',
   },
   {
@@ -157,6 +167,7 @@ export const VIEWS: View[] = [
     period: 'day',
     digits: 4,
     days: null,
+    strongGap: 0.08,
     about: 'Funding paid in the last full day.',
   },
   {
@@ -164,6 +175,7 @@ export const VIEWS: View[] = [
     period: 'week',
     digits: 3,
     days: 7,
+    strongGap: 0.35,
     about: 'Funding paid in the last 7 full days.',
   },
   {
@@ -171,6 +183,7 @@ export const VIEWS: View[] = [
     period: 'month',
     digits: 3,
     days: 30,
+    strongGap: 1.25,
     about: 'Funding paid in the last 30 full days.',
   },
   {
@@ -178,6 +191,7 @@ export const VIEWS: View[] = [
     period: '3months',
     digits: 3,
     days: 90,
+    strongGap: 2.5,
     about: 'Funding paid in the last 90 full days.',
   },
   OPEN_INTEREST,
@@ -212,7 +226,6 @@ export type SortColumn =
   | 'coin'
   | 'openInterest'
   | 'hyperliquid'
-  | 'biggestGap'
   | 'bestTrade'
   | 'priceSwing'
   | ExchangeName
@@ -291,12 +304,14 @@ function sortValue(
       return row.openInterestUsd
     case 'hyperliquid':
       return row.hyperliquid
-    case 'biggestGap': {
+    case 'bestTrade': {
+      if (view.days !== null) {
+        return findBestTrade(row, exchanges, minimum)?.profit ?? null
+      }
+      // These views show the biggest gap instead.
       const biggest = findBiggestGap(row, exchanges, minimum)
       return biggest ? Math.abs(biggest.gap) : null
     }
-    case 'bestTrade':
-      return findBestTrade(row, exchanges, minimum)?.profit ?? null
     case 'priceSwing':
       return row.dailySwing ?? null
     default: {
@@ -369,6 +384,18 @@ export function formatUsd(value: number): string {
   return usd.format(value)
 }
 
+const shortUsd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+
+// 2512345678 becomes $2.5B.
+export function formatShortUsd(value: number): string {
+  return shortUsd.format(value)
+}
+
 export function formatRate(rate: number, digits: number): string {
   return `${toPercent(rate, digits).toFixed(digits)}%`
 }
@@ -378,14 +405,21 @@ export function formatGap(gap: number, digits: number): string {
   return sign + formatRate(gap, digits)
 }
 
+// The side on Hyperliquid that earns this gap. Null when the page shows zero.
 export function gapDirection(
   gap: number,
   digits: number,
-): 'higher' | 'lower' | 'same' {
+): 'long' | 'short' | null {
   const percent = toPercent(gap, digits)
-  if (percent > 0) return 'higher'
-  if (percent < 0) return 'lower'
-  return 'same'
+  if (percent > 0) return 'long'
+  if (percent < 0) return 'short'
+  return null
+}
+
+// How strong the color of a gap is, from 0 to 1.
+export function gapStrength(gap: number, view: View): number {
+  const percent = Math.abs(toPercent(gap, view.digits))
+  return percent === 0 ? 0 : Math.min(percent / view.strongGap, 1)
 }
 
 // The API sends fractions, so 0.0000125 becomes 0.00125%.

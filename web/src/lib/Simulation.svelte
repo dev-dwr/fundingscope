@@ -4,6 +4,7 @@
     cashAndCarryCosts,
     DEFAULT_BROKER_COST,
     FEE_OPTIONS,
+    formatCosts,
     tradeCosts,
     type FeeType,
   } from './fees'
@@ -263,11 +264,11 @@
               <div class={{ selected: strategy === value }}>
                 <dt>{label}, profit</dt>
                 {#if closing}
-                  <dd class="lower">Closed {formatDate(closing.date)}</dd>
+                  <dd class="loss">Closed {formatDate(closing.date)}</dd>
                 {:else if !result}
                   <dd>–</dd>
                 {:else}
-                  <dd class={result.profit < 0 ? 'lower' : 'higher'}>
+                  <dd class={result.profit < 0 ? 'loss' : 'profit'}>
                     {formatDollars(result.profit)}
                     <span>{formatGap(result.profitRate, 2)}</span>
                   </dd>
@@ -305,6 +306,27 @@
       {/if}
     </div>
 
+    <dl class="details">
+      {#if strategy === 'perps'}
+        <div>
+          <dt>This direction earned on</dt>
+          <dd>{trade.profitDays ?? 0}/{trade.fundingDays} days</dd>
+        </div>
+        <div>
+          <dt>Costs</dt>
+          <dd>{formatCosts(trade.coin, trade, feeType)}</dd>
+        </div>
+      {/if}
+      <div>
+        <dt>Max rise, last 30 days</dt>
+        <dd>{trade.maxRise === undefined ? '-' : formatGap(trade.maxRise, 0)}</dd>
+      </div>
+      <div>
+        <dt>Max drop, last 30 days</dt>
+        <dd>{trade.maxDrop === undefined ? '-' : formatGap(trade.maxDrop, 0)}</dd>
+      </div>
+    </dl>
+
     <p class="muted note">
       Simple estimate from past data. Exchanges close positions earlier than
       this. No money is moved between the two sides.
@@ -322,8 +344,8 @@
     box-sizing: border-box;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
+    border-radius: 6px;
+    background: var(--background);
     color: var(--text);
   }
 
@@ -351,7 +373,7 @@
   button,
   input {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--background);
   }
 
@@ -365,7 +387,7 @@
     margin-top: 1rem;
     padding: 0.2rem;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--background);
   }
 
@@ -397,6 +419,7 @@
     box-sizing: border-box;
     margin-top: 0.3rem;
     padding: 0.55rem 0.8rem;
+    font-family: var(--numbers);
   }
 
   .wide {
@@ -412,7 +435,6 @@
     grid-template-columns: 1fr auto;
     gap: 0.4rem 1rem;
     margin: 1rem 0;
-    font-variant-numeric: tabular-nums;
   }
 
   dt,
@@ -422,7 +444,19 @@
 
   dd {
     margin: 0;
+    font-family: var(--numbers);
     text-align: right;
+  }
+
+  /* Each line has its own widths, because the costs are long. */
+  .details {
+    grid-template-columns: 1fr;
+  }
+
+  .details div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
   }
 
   .compare {
@@ -433,7 +467,7 @@
   .compare div {
     padding: 0.75rem;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 4px;
   }
 
   .compare .selected {
@@ -453,19 +487,19 @@
     font-weight: 400;
   }
 
-  .higher {
-    color: var(--higher);
+  .profit {
+    color: var(--profit);
   }
 
-  .lower,
+  .loss,
   .closed {
-    color: var(--lower);
+    color: var(--loss);
   }
 
   .closed {
     padding: 0.75rem;
-    border: 1px solid var(--lower);
-    border-radius: 8px;
+    border: 1px solid var(--loss);
+    border-radius: 4px;
   }
 
   .hint {

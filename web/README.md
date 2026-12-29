@@ -35,7 +35,7 @@ Open http://localhost:5173. The page updates when you save a file.
 |---|---|
 | `npm run dev` | Starts the page for development |
 | `npm run check` | Looks for type errors |
-| `npm test` | Tests the simulation, the fees, the filter, the search and when the history is loaded again |
+| `npm test` | Tests the simulation, the fees, the filter, the search, the colors, the sorting and when the history is loaded again |
 | `npm run build` | Builds the finished page into `dist` |
 
 The Go program contains the files from `dist`. After a change, run `npm run build` and start Go again to see it on http://localhost:8080.

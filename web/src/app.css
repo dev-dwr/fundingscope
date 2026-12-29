@@ -1,13 +1,22 @@
 :root {
   color-scheme: dark;
-  --background: #14161f;
-  --panel: #1b1e2a;
-  --line: #2b2f3f;
-  --text: #e8e9ef;
-  --muted: #9a9fb3;
-  --higher: #5fd08f;
-  --lower: #ff8585;
-  --warning: #f2b94b;
+  --background: #0d1114;
+  --line: #232a2f;
+  --text: #e6eaec;
+  --muted: #93a0a8;
+
+  /* Only for the direction of a trade. The rgb values are for backgrounds. */
+  --short: #e9b362;
+  --short-rgb: 217 154 61;
+  --long: #5fd3c3;
+  --long-rgb: 53 184 166;
+
+  /* Only for real profit and loss, and for warnings. */
+  --profit: #5fd08f;
+  --loss: #ff8585;
+  --warning: #ff8585;
+
+  --numbers: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
 body {
@@ -21,4 +30,13 @@ button,
 input {
   color: inherit;
   font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.numbers {
+  font-family: var(--numbers);
 }

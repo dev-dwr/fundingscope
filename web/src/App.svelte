@@ -45,7 +45,7 @@
   let historyFailed = $state(false)
 
   let search = $state('')
-  let sort = $state.raw<Sort>({ column: 'openInterest', descending: true })
+  let sort = $state.raw<Sort>({ column: 'bestTrade', descending: true })
   let favorites = $state.raw(loadFavorites())
   let favoritesOnly = $state(false)
   let marketType = $state(loadMarketType())
@@ -62,6 +62,15 @@
       : addLiveData(history?.rows ?? [], snapshot?.rows ?? []),
   )
   const showTable = $derived(isLive ? snapshot !== null : allRows.length > 0)
+
+  // The open interest view has only dollars to sort by. The chosen order comes
+  // back in the next view.
+  const shownSort = $derived<Sort>(
+    view === OPEN_INTEREST &&
+      ['hyperliquid', 'bestTrade', 'priceSwing'].includes(sort.column)
+      ? { column: 'openInterest', descending: true }
+      : sort,
+  )
 
   const rows = $derived(
     filterByOpenInterest(
@@ -90,15 +99,6 @@
     view = next
     history = null // never show old numbers under the new label
     historyFailed = false
-    const { column } = sort
-    const missing =
-      (next.days === null &&
-        (column === 'bestTrade' || column === 'priceSwing')) ||
-      (next === OPEN_INTEREST &&
-        (column === 'hyperliquid' || column === 'biggestGap'))
-    if (missing) {
-      sort = { column: 'openInterest', descending: true } // no such column here
-    }
   }
 
   // Leaving a view cancels its request, so a late answer is never used.
@@ -151,6 +151,10 @@
       longHyperliquid: trade.longHyperliquid,
       funding: trade.funding,
       fundingDays: trade.days ?? 0,
+      profit: trade.profit,
+      profitDays: trade.profitDays,
+      maxRise: row.maxRise,
+      maxDrop: row.maxDrop,
       hyperliquidFunding: row.hyperliquid,
       hyperliquidDays: row.days ?? 0,
       period: history.period,
@@ -169,18 +173,6 @@
 <main>
   <header>
     <h1>Fundingscope</h1>
-    <p>
-      {view.about}
-      {#if view !== OPEN_INTEREST}
-        The small number is the gap against Hyperliquid.
-      {/if}
-      {#if isLive && snapshot}
-        Updated at {new Date(snapshot.updatedAt).toLocaleTimeString()}.
-      {/if}
-    </p>
-  </header>
-
-  <div class="controls">
     <div class="switch" role="group" aria-label="View">
       {#each VIEWS as option (option.label)}
         <button
@@ -192,7 +184,10 @@
         </button>
       {/each}
     </div>
-    {#if showTable}
+  </header>
+
+  {#if showTable}
+    <div class="controls">
       <input
         type="search"
         placeholder="Search by market"
@@ -219,7 +214,7 @@
       </select>
       {#if view.days !== null}
         <select
-          aria-label="Fees for the best trade"
+          aria-label="Fees in the simulation"
           bind:value={feeType}
           onchange={() => saveFeeType(feeType)}
         >
@@ -232,9 +227,18 @@
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
       </label>
-      <span class="count">{rows.length} of {allRows.length} markets</span>
-    {/if}
-  </div>
+      <span>
+        <span class="numbers">{rows.length}</span> of
+        <span class="numbers">{allRows.length}</span> markets
+      </span>
+      {#if view !== OPEN_INTEREST}
+        <ul class="legend" aria-label="Colors">
+          <li class="short">short HL</li>
+          <li class="long">long HL</li>
+        </ul>
+      {/if}
+    </div>
+  {/if}
 
   {#if isLive && failed}
     <p class="warning" role="alert">
@@ -256,12 +260,27 @@
       {exchanges}
       {view}
       {minOpenInterest}
-      {feeType}
-      bind:sort
+      sort={shownSort}
+      onSort={(next) => (sort = next)}
       {favorites}
       onToggleFavorite={toggleFavorite}
       onSimulate={openSimulation}
     />
+    <p class="about">
+      {view.about}
+      {#if view !== OPEN_INTEREST}
+        The exchange columns show the gap to Hyperliquid (HL).
+      {/if}
+      {#if view.days !== null}
+        Best trade is the profit on a typical day, before fees.
+      {/if}
+      {#if isLive && snapshot}
+        Updated at
+        <span class="numbers"
+          >{new Date(snapshot.updatedAt).toLocaleTimeString()}</span
+        >.
+      {/if}
+    </p>
   {:else if isLive && !failed}
     <p>Loading rates...</p>
   {:else if history}
@@ -283,66 +302,44 @@
 </main>
 
 <style>
+  /* The table takes the height that is left. */
   main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    box-sizing: border-box;
     max-width: 1600px;
+    height: 100dvh;
     margin: 0 auto;
-    padding: 1.5rem 1rem;
+    padding: 1rem;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
   }
 
   h1 {
     margin: 0;
-    font-size: 1.75rem;
+    font-size: 1.15rem;
+    font-weight: 600;
   }
 
-  header p {
-    margin: 0.35rem 0 1.25rem;
-    color: var(--muted);
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1.25rem;
-    margin-bottom: 1rem;
-  }
-
-  input[type='search'] {
-    width: 16rem;
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 0.55rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
-  }
-
-  select {
-    padding: 0.55rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
-    color: var(--text);
-    font: inherit;
-  }
-
-  .count {
-    color: var(--muted);
+  p {
+    margin: 0;
   }
 
   .switch {
     display: flex;
     flex-wrap: wrap;
-    padding: 0.2rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
   }
 
   .switch button {
-    padding: 0.35rem 0.75rem;
+    padding: 0.4rem 0.7rem;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: none;
     color: var(--muted);
     cursor: pointer;
@@ -355,6 +352,79 @@
   .switch button[aria-pressed='true'] {
     background: var(--line);
     color: var(--text);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  input[type='search'],
+  select {
+    box-sizing: border-box;
+    height: 2rem;
+    padding: 0 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--background);
+    color: var(--text);
+    font: inherit;
+  }
+
+  input[type='search'] {
+    width: 14rem;
+    max-width: 100%;
+  }
+
+  input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: var(--text);
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .legend {
+    display: flex;
+    gap: 1rem;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+
+  .legend li::before {
+    content: '';
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.4rem;
+    border-radius: 2px;
+    vertical-align: -0.05rem;
+  }
+
+  .legend .short::before {
+    background: rgb(var(--short-rgb));
+  }
+
+  .legend .long::before {
+    background: rgb(var(--long-rgb));
+  }
+
+  .about {
+    color: var(--muted);
+    font-size: 0.8rem;
   }
 
   .warning {

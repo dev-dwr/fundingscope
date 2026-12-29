@@ -110,7 +110,7 @@ function roundTrip(exchange: keyof typeof FEES, feeType: FeeType): number {
 
 export function formatCosts(
   coin: string,
-  trade: BestTrade,
+  trade: Pick<BestTrade, 'exchange' | 'profit'>,
   feeType: FeeType,
 ): string {
   const costs = tradeCosts(coin, trade.exchange, feeType)
