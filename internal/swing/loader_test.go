@@ -73,16 +73,18 @@ func TestRefresh_LeavesOutNewCoins(t *testing.T) {
 	}
 }
 
-func TestBiggestFirst(t *testing.T) {
+func TestLoadOrder(t *testing.T) {
 	// Arrange
 	markets := []exchange.Market{
 		{Symbol: "PEPE", Contract: "kPEPE", OpenInterestUSD: 10},
 		{Symbol: "BTC", Contract: "BTC", OpenInterestUSD: 100},
+		{Symbol: "xyz:CL", Contract: "xyz:CL", OpenInterestUSD: 1},
+		{Symbol: "xyz:GOLD", Contract: "xyz:GOLD", OpenInterestUSD: 5},
 	}
-	want := []string{"BTC", "kPEPE"}
+	want := []string{"xyz:GOLD", "xyz:CL", "BTC", "kPEPE"}
 
 	// Act
-	got := biggestFirst(markets)
+	got := loadOrder(markets)
 
 	// Assert
 	if !slices.Equal(got, want) {

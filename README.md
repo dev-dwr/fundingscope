@@ -7,6 +7,7 @@ Compare crypto funding rates between Hyperliquid and other exchanges, and find t
 
 - **Exchanges:** Hyperliquid, Binance, Bybit, OKX, Bitget and Gate
 - **Live rates** and **funding that was really paid** in the last 3 months
+- **Stocks and commodities** next to the coins, for example NVDA and gold
 - **Best trade** for each coin, with fees and the days to earn them back
 - **Open interest**, with a filter to hide small markets
 - No API keys needed
@@ -109,6 +110,15 @@ Click **Simulate** to see what a trade would have earned if you had opened it at
 
 Fees are included. It is a simple estimate: exchanges close positions a bit earlier, and price differences between them are not included.
 
+### Stocks and commodities
+
+The page also has 10 markets from Hyperliquid's xyz dex: GOLD, SILVER, CL (oil), NVDA, GOOGL, MU, SNDK, SKHX (SK Hynix), SPCX (SpaceX) and ANT (Anthropic). Use the filter **All, Crypto, Stocks, Commodities** to find them.
+
+- They only follow a price. You don't own a stock or any gold.
+- The real markets close at night and on weekends. Prices can jump when they open again.
+- There is no cash and carry, because the real asset can't be bought there.
+- PAXG is a normal coin that follows gold, so it is under Crypto and Commodities.
+
 ### Size filter
 
 With **$20M+**, you see only trades where both exchanges are at least that big. Smaller ones are gray and don't count.
@@ -117,7 +127,7 @@ With **$20M+**, you see only trades where both exchanges are at least that big. 
 
 - All times are in UTC, and today is not included.
 - New payments appear about 2 hours after they are made.
-- Fees are the standard ones without discounts. You can change them in [`fees.ts`](web/src/lib/fees.ts).
+- Fees are the standard ones without discounts. For stocks and commodities, the Binance fee is a promotion that can end at any time. You can change them in [`fees.ts`](web/src/lib/fees.ts).
 
 ## API
 
@@ -127,7 +137,7 @@ With **$20M+**, you see only trades where both exchanges are at least that big. 
 | `/api/history?period=week` | Paid funding. Periods: `8h`, `day`, `week`, `month`, `3months` |
 | `/api/prices?coin=ENA&period=month` | Start price and daily highs and lows from Hyperliquid. Periods: `week`, `month`, `3months` |
 
-Rates are fractions, so `0.0000125` means 0.00125%.
+Rates are fractions, so `0.0000125` means 0.00125%. Stocks and commodities have the prefix `xyz:`, for example `xyz:GOLD`.
 
 ## Development
 

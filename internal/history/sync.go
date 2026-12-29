@@ -87,7 +87,7 @@ func (s *Syncer) Sync(ctx context.Context) error {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		s.syncSource(ctx, s.hyperliquid, markets)
+		s.syncSource(ctx, s.hyperliquid, exchange.XYZFirst(markets))
 	})
 	for _, source := range s.others {
 		wg.Go(func() {
@@ -98,7 +98,7 @@ func (s *Syncer) Sync(ctx context.Context) error {
 			}
 			// Decide with these prices before any payment is loaded.
 			right := s.matches.Filter(source.Name, markets, all)
-			s.syncSource(ctx, source, onlyWanted(right, wanted))
+			s.syncSource(ctx, source, exchange.XYZFirst(onlyWanted(right, wanted)))
 		})
 	}
 	wg.Wait()

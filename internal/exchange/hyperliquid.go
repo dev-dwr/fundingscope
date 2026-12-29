@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 )
 
@@ -15,6 +19,20 @@ const (
 	// HyperliquidPageSize is the most payments one call returns.
 	HyperliquidPageSize = 500
 )
+
+// Hyperliquid loads the coins, and the stocks and commodities of the xyz dex.
+// It remembers the last good xyz markets.
+type Hyperliquid struct {
+	post func(ctx context.Context, request map[string]any) ([]byte, error)
+
+	mu  sync.Mutex // protects xyz
+	xyz []Market
+}
+
+// NewHyperliquid creates a Hyperliquid that has not loaded anything yet.
+func NewHyperliquid() *Hyperliquid {
+	return &Hyperliquid{post: postHyperliquid}
+}
 
 type hyperliquidMeta struct {
 	Universe []struct {
@@ -41,13 +59,52 @@ type hyperliquidCandle struct {
 	Low  float64 `json:"l,string"`
 }
 
-// FetchHyperliquid returns the current markets from Hyperliquid.
-func FetchHyperliquid(ctx context.Context) ([]Market, error) {
-	data, err := postHyperliquid(ctx, map[string]any{"type": "metaAndAssetCtxs"})
+// Fetch returns the current markets, stocks and commodities first. If only the
+// xyz dex fails, its last good markets are used.
+func (h *Hyperliquid) Fetch(ctx context.Context) ([]Market, error) {
+	xyz := make(chan []Market, 1)
+	go func() { xyz <- h.fetchXYZ(ctx) }()
+
+	data, err := h.post(ctx, map[string]any{"type": "metaAndAssetCtxs"})
 	if err != nil {
 		return nil, fmt.Errorf("fetch hyperliquid: %w", err)
 	}
-	return parseHyperliquid(data)
+	coins, err := parseHyperliquid(data)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(<-xyz, coins), nil
+}
+
+func (h *Hyperliquid) fetchXYZ(ctx context.Context) []Market {
+	ctx, cancel := context.WithTimeout(ctx, extraTimeout)
+	defer cancel()
+	markets, err := h.loadXYZ(ctx)
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err != nil {
+		log.Printf("hyperliquid stocks and commodities, keeping old values: %v", err)
+		return h.xyz
+	}
+	h.xyz = markets
+	return markets
+}
+
+func (h *Hyperliquid) loadXYZ(ctx context.Context) ([]Market, error) {
+	data, err := h.post(ctx, map[string]any{"type": "metaAndAssetCtxs", "dex": "xyz"})
+	if err != nil {
+		return nil, err
+	}
+	all, err := parseHyperliquid(data)
+	if err != nil {
+		return nil, err
+	}
+	markets := onlyFollowed(all)
+	if len(markets) == 0 {
+		return nil, errors.New("no known markets in the answer")
+	}
+	return markets, nil
 }
 
 // FetchHyperliquidPayments returns one page of payments made after the given

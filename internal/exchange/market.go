@@ -11,7 +11,7 @@ import (
 
 // Market is one coin on one exchange.
 type Market struct {
-	Symbol          string  // base coin, for example BTC or PEPE
+	Symbol          string  // common name, for example BTC, PEPE or xyz:GOLD
 	Contract        string  // the exchange's own name, for example 1000PEPEUSDT
 	HourlyRate      float64 // fraction: 0.0001 means 0.01%
 	MarkPrice       float64 // dollars for one base coin, 0 means unknown
@@ -41,7 +41,7 @@ type Cursor struct {
 
 // newMarket builds a Market from a rate that covers the given hours. The price
 // is for one unit, for example 1000 PEPE, and 0 means unknown.
-func newMarket(name, rateText string, hours int, unitPrice float64) (Market, error) {
+func newMarket(exchange, name, rateText string, hours int, unitPrice float64) (Market, error) {
 	rate, err := strconv.ParseFloat(rateText, 64)
 	if err != nil {
 		return Market{}, fmt.Errorf("parse rate: %w", err)
@@ -49,6 +49,9 @@ func newMarket(name, rateText string, hours int, unitPrice float64) (Market, err
 	hourly, err := funding.HourlyRate(rate, hours)
 	if err != nil {
 		return Market{}, err
+	}
+	if contract, found := findXYZ(exchange, name); found {
+		return Market{Symbol: contract, HourlyRate: hourly, MarkPrice: unitPrice}, nil
 	}
 	coin, unit := splitUnit(name)
 	return Market{Symbol: coin, HourlyRate: hourly, MarkPrice: unitPrice / unit}, nil

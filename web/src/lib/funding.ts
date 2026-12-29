@@ -1,3 +1,4 @@
+import { displayName } from './markets.ts'
 import type { Prices } from './simulation.ts'
 
 export type ExchangeName = 'Binance' | 'Bybit' | 'OKX' | 'Bitget' | 'Gate'
@@ -223,7 +224,9 @@ export type Sort = {
 
 export function searchRows(rows: Row[], search: string): Row[] {
   const text = search.trim().toLowerCase()
-  return rows.filter((row) => row.coin.toLowerCase().includes(text))
+  return rows.filter((row) =>
+    displayName(row.coin).toLowerCase().includes(text),
+  )
 }
 
 // Unknown open interest is only big enough when there is no minimum.
@@ -263,7 +266,7 @@ export function sortRows(
 
   return [...rows].sort((a, b) => {
     if (column === 'coin') {
-      return direction * a.coin.localeCompare(b.coin)
+      return direction * displayName(a.coin).localeCompare(displayName(b.coin))
     }
     const left = sortValue(a, column, exchanges, view, minimum)
     const right = sortValue(b, column, exchanges, view, minimum)

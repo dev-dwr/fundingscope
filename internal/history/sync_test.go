@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -182,6 +183,33 @@ func TestStart_NoWrongMatchIsUsedOrSaved(t *testing.T) {
 	}
 	if got := len(allTotals(t, db)); got != 4 {
 		t.Errorf("got %d saved totals, want all 4, nothing deleted", got)
+	}
+}
+
+func TestSync_LoadsStocksAndCommoditiesFirst(t *testing.T) {
+	// Arrange: both exchanges send the coin first.
+	var asked, askedBinance []string
+	hyperliquid := pricedSource("Hyperliquid", nil, &asked)
+	binance := pricedSource("Binance", nil, &askedBinance)
+	markets := func(context.Context) ([]exchange.Market, error) {
+		return []exchange.Market{
+			{Symbol: "BTC", Contract: "BTC", MarkPrice: 48000},
+			{Symbol: "xyz:GOLD", Contract: "gold", MarkPrice: 3600},
+		}, nil
+	}
+	hyperliquid.Markets, binance.Markets = markets, markets
+	syncer := NewSyncer(openTestStore(t), hyperliquid, []Source{binance}, match.NewChecker())
+
+	// Act
+	err := syncer.Sync(context.Background())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"gold", "BTC"}
+	if !slices.Equal(asked, want) || !slices.Equal(askedBinance, want) {
+		t.Errorf("got %v and %v, want %v", asked, askedBinance, want)
 	}
 }
 

@@ -7,6 +7,7 @@
     type FeeType,
   } from './fees'
   import { formatGap, loadPrices, type SimulatedTrade } from './funding'
+  import { displayName, isXyz } from './markets'
   import {
     findClosed,
     findClosedShort,
@@ -37,6 +38,12 @@
     { label: 'Cash and carry', value: 'carry' },
   ]
 
+  // The real stock or commodity can't be bought on Hyperliquid.
+  const hasCarry = $derived(!isXyz(trade.coin))
+  const strategies = $derived(
+    STRATEGIES.filter(({ value }) => hasCarry || value !== 'carry'),
+  )
+
   let dialog: HTMLDialogElement
   let strategy = $state<Strategy>('perps')
   let prices = $state.raw<Prices | null>(null)
@@ -62,7 +69,7 @@
             total: money,
             leverage,
             funding: trade.funding,
-            costs: tradeCosts(trade.exchange, feeType) / 100,
+            costs: tradeCosts(trade.coin, trade.exchange, feeType) / 100,
           }),
           carry: simulateCashAndCarry({
             total: money,
@@ -117,21 +124,23 @@
 >
   <div class="content">
     <div class="top">
-      <h2 id="simulation-title">Simulate {trade.coin}</h2>
+      <h2 id="simulation-title">Simulate {displayName(trade.coin)}</h2>
       <button type="button" onclick={() => dialog.close()}>Close</button>
     </div>
 
-    <div class="switch" role="group" aria-label="Strategy">
-      {#each STRATEGIES as option (option.value)}
-        <button
-          type="button"
-          aria-pressed={strategy === option.value}
-          onclick={() => (strategy = option.value)}
-        >
-          {option.label}
-        </button>
-      {/each}
-    </div>
+    {#if hasCarry}
+      <div class="switch" role="group" aria-label="Strategy">
+        {#each strategies as option (option.value)}
+          <button
+            type="button"
+            aria-pressed={strategy === option.value}
+            onclick={() => (strategy = option.value)}
+          >
+            {option.label}
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     <p class="muted">
       {#if strategy === 'carry'}
@@ -220,7 +229,7 @@
 
         {#if results}
           <dl class="compare">
-            {#each STRATEGIES as { label, value } (value)}
+            {#each strategies as { label, value } (value)}
               {const { profit, profitRate } = $derived(results[value])}
               {const closing = $derived(closed[value])}
               <div class={{ selected: strategy === value }}>
@@ -251,7 +260,7 @@
             days.
           </p>
         {/if}
-        {#if trade.hyperliquidDays < trade.periodDays}
+        {#if hasCarry && trade.hyperliquidDays < trade.periodDays}
           <p class="hint">
             Cash and carry: funding covers {trade.hyperliquidDays} of
             {trade.periodDays} days.

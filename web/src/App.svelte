@@ -23,6 +23,12 @@
   } from './lib/funding'
   import FundingTable from './lib/FundingTable.svelte'
   import {
+    hasMarketType,
+    loadMarketType,
+    MARKET_TYPE_OPTIONS,
+    saveMarketType,
+  } from './lib/markets'
+  import {
     loadMinOpenInterest,
     MIN_OPEN_INTEREST_OPTIONS,
     saveMinOpenInterest,
@@ -42,6 +48,7 @@
   let sort = $state.raw<Sort>({ column: 'openInterest', descending: true })
   let favorites = $state.raw(loadFavorites())
   let favoritesOnly = $state(false)
+  let marketType = $state(loadMarketType())
   let minOpenInterest = $state(loadMinOpenInterest())
   let feeType = $state(loadFeeType())
   let simulated = $state.raw<SimulatedTrade | null>(null)
@@ -61,7 +68,11 @@
       searchRows(allRows, search),
       exchanges,
       minOpenInterest,
-    ).filter((row) => !favoritesOnly || favorites.has(row.coin)),
+    ).filter(
+      (row) =>
+        hasMarketType(row.coin, marketType) &&
+        (!favoritesOnly || favorites.has(row.coin)),
+    ),
   )
 
   async function refresh() {
@@ -189,6 +200,15 @@
         bind:value={search}
       />
       <select
+        aria-label="Type of market"
+        bind:value={marketType}
+        onchange={() => saveMarketType(marketType)}
+      >
+        {#each MARKET_TYPE_OPTIONS as option (option.value)}
+          <option value={option.value}>{option.label}</option>
+        {/each}
+      </select>
+      <select
         aria-label="Minimum open interest on both sides"
         bind:value={minOpenInterest}
         onchange={() => saveMinOpenInterest(minOpenInterest)}
@@ -212,7 +232,7 @@
         <input type="checkbox" bind:checked={favoritesOnly} />
         Favorites only
       </label>
-      <span class="count">{rows.length} of {allRows.length} coins</span>
+      <span class="count">{rows.length} of {allRows.length} markets</span>
     {/if}
   </div>
 

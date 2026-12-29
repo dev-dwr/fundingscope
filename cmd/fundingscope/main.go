@@ -35,9 +35,10 @@ const (
 
 // Live rates.
 var (
-	binance = exchange.NewBinance()
+	binance            = exchange.NewBinance()
+	hyperliquidMarkets = exchange.NewHyperliquid()
 
-	hyperliquid = collector.Source{Name: "Hyperliquid", Fetch: exchange.FetchHyperliquid}
+	hyperliquid = collector.Source{Name: "Hyperliquid", Fetch: hyperliquidMarkets.Fetch}
 
 	others = []collector.Source{
 		{Name: "Binance", Fetch: binance.Fetch},
@@ -52,7 +53,7 @@ var (
 var (
 	hyperliquidHistory = history.Source{
 		Name:     "Hyperliquid",
-		Markets:  exchange.FetchHyperliquid,
+		Markets:  hyperliquidMarkets.Fetch,
 		Payments: exchange.FetchHyperliquidPayments,
 		PageSize: exchange.HyperliquidPageSize,
 		Pause:    3 * time.Second,
@@ -118,13 +119,13 @@ func run() error {
 	defer stop()
 
 	swings := swing.NewLoader()
-	go swings.Run(ctx, swingInterval)
+	go swings.Run(ctx, swingInterval, hyperliquidMarkets.Fetch)
 
 	matches := match.NewChecker()
 
 	cache := collector.NewCache(hyperliquid, others, swings, matches)
 	go cache.Run(ctx, refreshInterval)
-	go binance.RunOpenInterest(ctx, binanceInterval)
+	go binance.RunOpenInterest(ctx, binanceInterval, hyperliquidMarkets)
 
 	syncer := history.NewSyncer(db, hyperliquidHistory, otherHistory, matches)
 	go syncer.Run(ctx, historyInterval)

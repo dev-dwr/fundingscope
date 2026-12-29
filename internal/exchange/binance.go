@@ -108,7 +108,7 @@ func parseBinance(ratesData, intervalsData []byte, openInterest map[string]float
 		if !found {
 			hours = binanceDefaultHours
 		}
-		market, err := newMarket(coin, r.FundingRate, hours, numberOrZero(r.MarkPrice))
+		market, err := newMarket("Binance", coin, r.FundingRate, hours, numberOrZero(r.MarkPrice))
 		if err != nil {
 			log.Printf("skip binance %s: %v", r.Symbol, err)
 			continue

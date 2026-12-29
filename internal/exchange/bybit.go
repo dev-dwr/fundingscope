@@ -59,7 +59,7 @@ func parseBybit(data []byte) ([]Market, error) {
 			log.Printf("skip bybit %s: %v", r.Symbol, err)
 			continue
 		}
-		market, err := newMarket(coin, r.FundingRate, hours, numberOrZero(r.MarkPrice))
+		market, err := newMarket("Bybit", coin, r.FundingRate, hours, numberOrZero(r.MarkPrice))
 		if err != nil {
 			log.Printf("skip bybit %s: %v", r.Symbol, err)
 			continue

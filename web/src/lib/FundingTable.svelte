@@ -19,6 +19,7 @@
     type SortColumn,
     type View,
   } from './funding'
+  import { displayName } from './markets'
 
   type Props = {
     rows: Row[]
@@ -124,12 +125,12 @@
               type="button"
               class={['star', { active: isFavorite }]}
               aria-pressed={isFavorite}
-              aria-label={`Favorite ${row.coin}`}
+              aria-label={`Favorite ${displayName(row.coin)}`}
               onclick={() => onToggleFavorite(row.coin)}
             >
               {isFavorite ? '★' : '☆'}
             </button>
-            {row.coin}
+            {displayName(row.coin)}
           </th>
           <td>{@render dollars(row.openInterestUsd)}</td>
           {#if showsRates}
@@ -189,11 +190,11 @@
                   {/if}
                 </span>
                 <span class="days">{best.profitDays}/{best.days} days</span>
-                <span class="days">{formatCosts(best, feeType)}</span>
+                <span class="days">{formatCosts(row.coin, best, feeType)}</span>
                 <button
                   type="button"
                   class="simulate"
-                  aria-label={`Simulate ${row.coin}`}
+                  aria-label={`Simulate ${displayName(row.coin)}`}
                   onclick={() => onSimulate(row, best)}
                 >
                   Simulate
@@ -215,7 +216,7 @@
         </tr>
       {:else}
         <tr>
-          <td class="empty" colspan={columnCount}>No coins found.</td>
+          <td class="empty" colspan={columnCount}>No markets found.</td>
         </tr>
       {/each}
     </tbody>

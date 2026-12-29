@@ -119,3 +119,23 @@ func TestFilter_SameNameTwiceOnOneExchange(t *testing.T) {
 		t.Error("CAT must stay, because one contract is right")
 	}
 }
+
+func TestFilter_ChecksThePriceOfStocks(t *testing.T) {
+	// Arrange: the name list matched ANT, but the price is far away.
+	hyperliquid := []exchange.Market{
+		{Symbol: "xyz:ANT", Contract: "xyz:ANT", MarkPrice: 155},
+		{Symbol: "xyz:GOLD", Contract: "xyz:GOLD", MarkPrice: 3600},
+	}
+	binance := []exchange.Market{
+		{Symbol: "xyz:ANT", Contract: "ANTUSDT", MarkPrice: 1780},
+		{Symbol: "xyz:GOLD", Contract: "XAUUSDT", MarkPrice: 3597},
+	}
+
+	// Act
+	got := NewChecker().Filter("Binance", hyperliquid, binance)
+
+	// Assert
+	if len(got) != 1 || got[0].Symbol != "xyz:GOLD" {
+		t.Errorf("got %+v, want only xyz:GOLD", got)
+	}
+}

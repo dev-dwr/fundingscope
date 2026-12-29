@@ -48,7 +48,7 @@ func parseGate(data []byte) ([]Market, error) {
 		if !isUSDT || c.InDelisting || c.FundingRate == "" {
 			continue
 		}
-		market, err := newMarket(coin, c.FundingRate, c.IntervalSeconds/secondsPerHour, numberOrZero(c.MarkPrice))
+		market, err := newMarket("Gate", coin, c.FundingRate, c.IntervalSeconds/secondsPerHour, numberOrZero(c.MarkPrice))
 		if err != nil {
 			log.Printf("skip gate %s: %v", c.Symbol, err)
 			continue

@@ -31,6 +31,9 @@ const (
 // loadCandles returns the daily candles between two times, oldest first.
 type loadCandles func(ctx context.Context, contract string, from, to time.Time) ([]exchange.Candle, error)
 
+// loadMarkets returns all Hyperliquid markets.
+type loadMarkets func(context.Context) ([]exchange.Market, error)
+
 // Loader keeps the price swing of each Hyperliquid coin in memory.
 type Loader struct {
 	mu     sync.RWMutex // protects swings
@@ -56,10 +59,10 @@ func (l *Loader) Get(contract string) *Swing {
 
 // Run loads all coins right away, and then again after every interval, until
 // ctx is cancelled.
-func (l *Loader) Run(ctx context.Context, interval time.Duration) {
+func (l *Loader) Run(ctx context.Context, interval time.Duration, markets loadMarkets) {
 	for {
 		next := time.Now().Add(interval)
-		contracts, err := loadContracts(ctx)
+		contracts, err := loadContracts(ctx, markets)
 		if err != nil {
 			log.Printf("price swing, keeping old values: %v", err)
 			next = time.Now().Add(retryPause)
@@ -113,24 +116,25 @@ func loadLastDays(ctx context.Context, contract string, load loadCandles) ([]exc
 	return load(ctx, contract, today.Add(-fullDays*day), today)
 }
 
-func loadContracts(ctx context.Context) ([]string, error) {
+func loadContracts(ctx context.Context, load loadMarkets) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
-	markets, err := exchange.FetchHyperliquid(ctx)
+	markets, err := load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return biggestFirst(markets), nil
+	return loadOrder(markets), nil
 }
 
-// biggestFirst returns the contract names, sorted by open interest.
-func biggestFirst(markets []exchange.Market) []string {
+// loadOrder returns the contract names. Stocks and commodities come first, then
+// the coins, both sorted by open interest.
+func loadOrder(markets []exchange.Market) []string {
 	sorted := slices.SortedFunc(slices.Values(markets), func(a, b exchange.Market) int {
 		return cmp.Compare(b.OpenInterestUSD, a.OpenInterestUSD)
 	})
 	var contracts []string
-	for _, m := range sorted {
+	for _, m := range exchange.XYZFirst(sorted) {
 		contracts = append(contracts, m.Contract)
 	}
 	return contracts

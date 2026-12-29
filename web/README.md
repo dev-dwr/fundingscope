@@ -35,7 +35,7 @@ Open http://localhost:5173. The page updates when you save a file.
 |---|---|
 | `npm run dev` | Starts the page for development |
 | `npm run check` | Looks for type errors |
-| `npm test` | Tests the math of the simulation |
+| `npm test` | Tests the math of the simulation, the fees and the filter |
 | `npm run build` | Builds the finished page into `dist` |
 
 The Go program contains the files from `dist`. After a change, run `npm run build` and start Go again to see it on http://localhost:8080.
@@ -51,6 +51,7 @@ The Go program contains the files from `dist`. After a change, run `npm run buil
 | `src/lib/simulation.ts` | The math of the simulation, with tests in `simulation.test.ts` |
 | `src/lib/fees.ts` | The fees of each exchange and the days to earn them back |
 | `src/lib/favorites.ts` | Saves your stars in the browser |
+| `src/lib/markets.ts` | Stocks and commodities: names and the saved filter |
 | `src/lib/minOpenInterest.ts` | Saves the size filter in the browser |
 | `src/app.css` | Colors and fonts |
 | `vite.config.ts` | Sends `/api` calls to the Go server |

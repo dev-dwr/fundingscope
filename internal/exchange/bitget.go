@@ -73,7 +73,7 @@ func parseBitget(data []byte, tickers map[string]bitgetTicker) ([]Market, error)
 			continue
 		}
 		ticker := tickers[r.Symbol] // zeros when unknown
-		market, err := newMarket(coin, r.FundingRate, hours, ticker.markPrice)
+		market, err := newMarket("Bitget", coin, r.FundingRate, hours, ticker.markPrice)
 		if err != nil {
 			log.Printf("skip bitget %s: %v", r.Symbol, err)
 			continue

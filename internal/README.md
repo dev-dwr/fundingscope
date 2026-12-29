@@ -48,9 +48,15 @@ PURR is a coin on Hyperliquid and a stock on other exchanges. So we compare the 
 - Wrong payments that are already saved stay in the database. They are ignored when reading.
 - The log gets one line when a market is left out, not one every 30 seconds.
 
+### Stocks and commodities use a fixed name list
+
+Ten markets come from Hyperliquid's xyz dex, and keep the `xyz:` prefix in the database and the API. Other exchanges use other names, for example `XAU` for `xyz:GOLD`. So the pairs are written by hand in [xyz.go](exchange/xyz.go), and the price check above still applies.
+
+They are in the same list as the coins, so they use the same loading loops and pauses. They are always loaded first.
+
 ### One exchange can fail
 
-The other exchanges are loaded at the same time. If one fails, the rest still show. Only Hyperliquid is required, because every row starts from it. If it fails, the last good rates stay.
+The other exchanges are loaded at the same time. If one fails, the rest still show. Only Hyperliquid is required, because every row starts from it. If it fails, the last good rates stay. If only the xyz dex fails, its last good markets stay and the coins are still updated.
 
 ### Live rates are in memory
 
@@ -81,7 +87,7 @@ Every long has a short. Bitget adds both together, so we divide by 2. Bybit send
 
 ### Price swings load slowly
 
-Hyperliquid needs one call per coin, and the history sync uses the same request limit. So we make one call every 10 seconds, biggest coins first. After a start, all coins take about 30 minutes. Coins with fewer than 30 full days are left out.
+Hyperliquid needs one call per coin, and the history sync uses the same request limit. So we make one call every 10 seconds: stocks and commodities first, then the biggest coins. After a start, all coins take about 30 minutes. Coins with fewer than 30 full days are left out.
 
 ### Simulation prices load on request
 

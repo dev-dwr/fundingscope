@@ -26,12 +26,13 @@ const (
 // RunOpenInterest loads the open interest right away, and then again after
 // every interval, until ctx is cancelled. Binance needs one call per
 // contract, so this runs in the background and the rates never wait for it.
-func (b *Binance) RunOpenInterest(ctx context.Context, interval time.Duration) {
+// Only the markets that Hyperliquid has too are loaded.
+func (b *Binance) RunOpenInterest(ctx context.Context, interval time.Duration, hyperliquid *Hyperliquid) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
-		contracts, err := b.contractsOnHyperliquid(ctx)
+		contracts, err := b.contractsOnHyperliquid(ctx, hyperliquid)
 		if err != nil {
 			log.Printf("binance open interest, keeping old values: %v", err)
 		} else {
@@ -47,16 +48,16 @@ func (b *Binance) RunOpenInterest(ctx context.Context, interval time.Duration) {
 
 // contractsOnHyperliquid returns the Binance contracts of all coins that
 // Hyperliquid has too.
-func (b *Binance) contractsOnHyperliquid(ctx context.Context) ([]string, error) {
+func (b *Binance) contractsOnHyperliquid(ctx context.Context, hyperliquid *Hyperliquid) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, binanceCallTimeout)
 	defer cancel()
 
-	hyperliquid, err := FetchHyperliquid(ctx)
+	onHyperliquid, err := hyperliquid.Fetch(ctx)
 	if err != nil {
 		return nil, err
 	}
 	wanted := make(map[string]bool)
-	for _, m := range hyperliquid {
+	for _, m := range onHyperliquid {
 		wanted[m.Symbol] = true
 	}
 
@@ -65,7 +66,7 @@ func (b *Binance) contractsOnHyperliquid(ctx context.Context) ([]string, error) 
 		return nil, err
 	}
 	var contracts []string
-	for _, m := range markets {
+	for _, m := range XYZFirst(markets) {
 		if wanted[m.Symbol] {
 			contracts = append(contracts, m.Contract)
 		}

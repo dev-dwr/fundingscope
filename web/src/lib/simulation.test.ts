@@ -174,7 +174,7 @@ test('two perps pay the fees of both exchanges', () => {
   const feeTypes = ['mixed', 'maker', 'taker'] as const
 
   // Act
-  const got = feeTypes.map((feeType) => tradeCosts('Bybit', feeType))
+  const got = feeTypes.map((feeType) => tradeCosts('BTC', 'Bybit', feeType))
 
   // Assert
   assertClose(got[0], 0.015 + 0.02 + 0.045 + 0.055)

@@ -80,7 +80,7 @@ func parseOKX(data []byte, openInterest, prices map[string]float64) ([]Market, e
 			log.Printf("skip okx %s: %v", r.Symbol, err)
 			continue
 		}
-		market, err := newMarket(coin, r.FundingRate, hours, prices[r.Symbol])
+		market, err := newMarket("OKX", coin, r.FundingRate, hours, prices[r.Symbol])
 		if err != nil {
 			log.Printf("skip okx %s: %v", r.Symbol, err)
 			continue
