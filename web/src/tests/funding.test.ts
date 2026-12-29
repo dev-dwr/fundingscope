@@ -14,7 +14,7 @@ import {
   VIEWS,
   type History,
   type Row,
-} from './funding.ts'
+} from '../lib/funding.ts'
 
 function historyWith(pricesChecked: boolean): History {
   return {

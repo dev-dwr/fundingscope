@@ -20,8 +20,8 @@
     type Sort,
     type SortColumn,
     type View,
-  } from './funding'
-  import { displayName } from './markets'
+  } from '../lib/funding'
+  import { displayName } from '../lib/markets'
 
   type Props = {
     rows: Row[]

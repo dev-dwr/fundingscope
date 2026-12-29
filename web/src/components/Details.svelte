@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatEarnBack, formatFees, type FeeType } from './fees'
+  import { formatEarnBack, formatFees, type FeeType } from '../lib/fees'
   import {
     BEST_TRADE_DIGITS,
     describeTrade,
@@ -18,10 +18,10 @@
     type Row,
     type SimulatedTrade,
     type View,
-  } from './funding'
-  import { displayName } from './markets'
+  } from '../lib/funding'
+  import { displayName } from '../lib/markets'
   import Simulation from './Simulation.svelte'
-  import type { SimulationForm } from './simulation'
+  import type { SimulationForm } from '../lib/simulation'
 
   type Props = {
     coin: string

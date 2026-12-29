@@ -1,12 +1,12 @@
-# fundingscope web page
+# The web page
 
-The page of [fundingscope](../README.md), made with [Svelte](https://svelte.dev/) and TypeScript.
+The page of [fundingscope](../README.md), made with [Svelte](https://svelte.dev/) and TypeScript. It has no other packages in the finished page.
 
 ## Start
 
 You need [Node.js](https://nodejs.org/) LTS and [Go](https://go.dev/dl/).
 
-**1. Install and build the page once:**
+**1. Build the page once:**
 
 ```
 cd web
@@ -14,7 +14,7 @@ npm ci
 npm run build
 ```
 
-**2. Start the Go server** from the main folder. The page gets its data from it:
+**2. Start the server** from the main folder:
 
 ```
 go run ./cmd/fundingscope
@@ -35,34 +35,51 @@ Open http://localhost:5173. The page updates when you save a file.
 |---|---|
 | `npm run dev` | Starts the page for development |
 | `npm run check` | Looks for type errors |
-| `npm test` | Tests the simulation, the fees, the filter, the search, the colors, the sorting, the list of exchanges and when the history is loaded again |
+| `npm test` | Tests the math |
 | `npm run build` | Builds the finished page into `dist` |
 
-The Go program contains the files from `dist`. After a change, run `npm run build` and start Go again to see it on http://localhost:8080.
+The Go program contains the files from `dist`. To see a change on http://localhost:8080, run `npm run build` and start Go again.
 
-## Files
+## How it fits together
 
-| File | What it does |
+```
+App.svelte                 views, search, filters, loads the data
+├── FundingTable.svelte    the table, sorting and stars
+└── Details.svelte         the details of one market
+    └── Simulation.svelte  money, leverage and results
+```
+
+| Folder in `src` | What is in it |
 |---|---|
-| `src/App.svelte` | The page: views, search, filters and which details are open |
-| `src/lib/FundingTable.svelte` | The table with sorting, stars and rows to open |
-| `src/lib/Details.svelte` | The details of one market: facts, price swing, all exchanges and the simulation |
-| `src/lib/funding.ts` | Loads the data, sorts it and formats numbers |
-| `src/lib/Simulation.svelte` | The simulation inside the details, with the fee choice |
-| `src/lib/simulation.ts` | The math of the simulation |
-| `src/lib/fees.ts` | The fees of each exchange, the broker cost, the days to earn them back and the saved fee type |
-| `src/lib/favorites.ts` | Saves your stars in the browser |
-| `src/lib/markets.ts` | Stocks and commodities: names and the saved filter |
-| `src/lib/minOpenInterest.ts` | Saves the size filter in the browser |
-| `src/lib/*.test.ts` | The tests, named after the file they test. `markets.test.ts` also tests the fees and the search |
-| `src/app.css` | Colors and fonts |
-| `vite.config.ts` | Sends `/api` calls to the Go server |
-| `embed.go` | Puts the finished page into the Go program |
+| `components` | The Svelte files, except `App.svelte` |
+| `lib` | The TypeScript files, except `main.ts` |
+| `tests` | The tests. They are not part of the finished page |
+
+`App.svelte`, `main.ts` and `app.css` are directly in `src`.
+
+The math is in plain TypeScript files in `src/lib`, without any page code. That makes it easy to test.
+
+| File in `src/lib` | What it does |
+|---|---|
+| `funding.ts` | Loads the data, finds the best trade, sorts and formats |
+| `simulation.ts` | Calculates profits, and when a position is closed |
+| `fees.ts` | The fees of each exchange and the broker |
+| `markets.ts` | Stocks and commodities: their names and the saved filter |
+| `favorites.ts`, `minOpenInterest.ts` | Save your choices in the browser |
+
+## Design rules
+
+- **Amber** means short Hyperliquid, **teal** means long Hyperliquid. Use them for nothing else.
+- **Green and red** are only for profit, loss and warnings.
+- One number per cell. Everything else belongs in the details.
+- Numbers use a monospace font, so they line up.
+- Everything must work with the keyboard.
 
 ## Common changes
 
-- **Change a fee:** edit the table in `src/lib/fees.ts`, and update the date above the fees you changed. Standard fees, stocks and commodities, and the broker cost each have their own date.
-- **Change a color:** edit the values at the top of `src/app.css`. Amber and teal are only for the direction, green and red only for profit, loss and warnings.
-- **Change how strong the colors in the table are:** edit `strongGap` of each view in `src/lib/funding.ts`.
-- **Add an exchange:** add it in Go first, then its name in `src/lib/funding.ts` and its fees in `src/lib/fees.ts`. If it has other fees for stocks and commodities, add them there too, and use them in `otherFees`.
-- **Add a stock or commodity:** add it in [xyz.go](../internal/exchange/xyz.go). For a commodity, also add it to `COMMODITIES` in `src/lib/markets.ts`, or the page shows it as a stock. Check its fees in `src/lib/fees.ts`.
+| I want to | Change |
+|---|---|
+| Update a fee | The table in `src/lib/fees.ts`, and its date |
+| Change a color | The values at the top of `src/app.css` |
+| Make the cell colors stronger or weaker | `strongGap` in `src/lib/funding.ts` |
+| Add an exchange | Go first, then its name in `src/lib/funding.ts` and its fees in `src/lib/fees.ts` |

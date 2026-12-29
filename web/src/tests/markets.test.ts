@@ -5,9 +5,9 @@ import {
   formatEarnBack,
   formatFees,
   tradeCosts,
-} from './fees.ts'
-import { searchRows, type BestTrade, type Row } from './funding.ts'
-import { displayName, hasMarketType, isXyz } from './markets.ts'
+} from '../lib/fees.ts'
+import { searchRows, type BestTrade, type Row } from '../lib/funding.ts'
+import { displayName, hasMarketType, isXyz } from '../lib/markets.ts'
 
 function rowOf(coin: string): Row {
   return { coin, openInterestUsd: 0, hyperliquid: 0, quotes: {} }

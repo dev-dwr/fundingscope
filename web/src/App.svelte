@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import Details from './lib/Details.svelte'
+  import Details from './components/Details.svelte'
   import { loadFavorites, saveFavorites } from './lib/favorites'
   import { DEFAULT_BROKER_COST, loadFeeType } from './lib/fees'
   import {
@@ -20,7 +20,7 @@
     type Sort,
     type View,
   } from './lib/funding'
-  import FundingTable from './lib/FundingTable.svelte'
+  import FundingTable from './components/FundingTable.svelte'
   import {
     hasMarketType,
     loadMarketType,

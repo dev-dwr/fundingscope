@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cashAndCarryCosts, DEFAULT_BROKER_COST, tradeCosts } from './fees.ts'
+import { cashAndCarryCosts, DEFAULT_BROKER_COST, tradeCosts } from '../lib/fees.ts'
 import {
   findClosed,
   findClosedShort,
@@ -13,7 +13,7 @@ import {
   simulate,
   simulateCashAndCarry,
   type Prices,
-} from './simulation.ts'
+} from '../lib/simulation.ts'
 
 function pricesOf(...days: [date: string, high: number, low: number][]): Prices {
   return {

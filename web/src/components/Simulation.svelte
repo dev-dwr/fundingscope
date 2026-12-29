@@ -5,9 +5,9 @@
     saveFeeType,
     tradeCosts,
     type FeeType,
-  } from './fees'
-  import { formatGap, loadPrices, type SimulatedTrade } from './funding'
-  import { isXyz } from './markets'
+  } from '../lib/fees'
+  import { formatGap, loadPrices, type SimulatedTrade } from '../lib/funding'
+  import { isXyz } from '../lib/markets'
   import {
     findClosed,
     findClosedShort,
@@ -24,7 +24,7 @@
     type Result,
     type SimulationForm,
     type Strategy,
-  } from './simulation'
+  } from '../lib/simulation'
 
   type Props = {
     trade: SimulatedTrade
